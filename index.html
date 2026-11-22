@@ -1,0 +1,1818 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#228B3A">
+    <title>Le Projet Final - Santé & Livraison (Bénin)</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --green: #228B3A;
+            --green-dark: #1B722E;
+            --green-soft: #E9F5EC;
+            --green-tint: #F3FAF5;
+            --bg: #FAFAFA;
+            --surface: #FFFFFF;
+            --text: #111827;
+            --muted: #6B7280;
+            --border: #E5E7EB;
+            --courier: #D97706;
+            --danger: #DC2626;
+            --danger-soft: #FEF2F2;
+            --success: #16A34A;
+            --warn: #B45309;
+            --warn-soft: #FEF3C7;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background: #111827; display: flex; justify-content: center; min-height: 100vh; color: var(--text); }
+
+        .phone-shell {
+            width: 100%; max-width: 440px; min-height: 100vh; background: var(--bg);
+            position: relative; display: flex; flex-direction: column; padding-bottom: 78px;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.45);
+        }
+
+        .full-modal {
+            position: fixed; inset: 0; background: var(--surface); z-index: 200;
+            display: none; flex-direction: column; padding: 20px; overflow-y: auto;
+            max-width: 440px; margin: 0 auto;
+        }
+        .full-modal.active { display: flex; }
+
+        .modal-close-btn {
+            align-self: flex-end; width: 42px; height: 42px; border-radius: 50%;
+            border: 1px solid var(--border); background: var(--surface); color: var(--text);
+            font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+
+        .location-hero {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 10px 8px 36px;
+        }
+
+        .pin-halo {
+            width: 124px; height: 124px; border-radius: 50%; background: var(--green-tint);
+            display: flex; align-items: center; justify-content: center; margin-bottom: 20px;
+        }
+        .pin-circle {
+            width: 78px; height: 78px; border-radius: 50%; background: var(--green);
+            color: white; display: flex; align-items: center; justify-content: center; font-size: 2rem;
+        }
+
+        .hero-title { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text); margin-bottom: 10px; }
+        .hero-sub { font-size: 0.9rem; color: var(--muted); line-height: 1.45; max-width: 340px; margin-bottom: 20px; }
+
+        .btn-green-pill {
+            width: 100%; background: var(--green); color: white; border: none; border-radius: 16px;
+            padding: 14px 18px; font-size: 0.96rem; font-weight: 700; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+        }
+        .btn-green-pill:hover { background: var(--green-dark); }
+
+        .or-divider {
+            width: 100%; display: flex; align-items: center; gap: 14px; color: var(--muted);
+            font-size: 0.85rem; margin: 16px 0;
+        }
+        .or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+        .search-input-box {
+            width: 100%; background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
+            padding: 12px 15px; display: flex; align-items: center; gap: 10px; font-size: 0.92rem; color: var(--muted);
+        }
+        .search-input-box input {
+            border: none; background: transparent; width: 100%; font-size: 0.92rem; color: var(--text); outline: none;
+        }
+
+        .home-top-bar {
+            padding: 16px 20px 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            background: var(--bg);
+        }
+        .address-pill {
+            display: inline-flex; align-items: center; gap: 10px; background: transparent; border: none;
+            text-align: left; cursor: pointer; padding: 4px 0; max-width: 82%;
+        }
+        .address-icon-badge {
+            width: 34px; height: 34px; border-radius: 50%; background: var(--green-soft); color: var(--green);
+            display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;
+        }
+        .address-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; color: var(--muted); text-transform: uppercase; display: block; }
+        .address-value { font-size: 0.88rem; font-weight: 700; color: var(--text); display: inline-flex; align-items: center; gap: 4px; }
+
+        .avatar-circle {
+            width: 42px; height: 42px; border-radius: 50%; background: var(--green); color: white;
+            font-weight: 700; font-size: 0.95rem; border: none; cursor: pointer; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .page-container { padding: 8px 20px 16px; display: none; }
+        .page-container.active { display: block; }
+
+        .greeting-title { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text); margin: 4px 0 4px; }
+        .greeting-sub { font-size: 0.88rem; color: var(--muted); margin-bottom: 12px; }
+
+        .search-bar-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+            padding: 10px 14px; display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+        }
+        .search-bar-card input { border: none; background: transparent; flex: 1; font-size: 0.92rem; color: var(--text); outline: none; }
+        .barcode-chip {
+            width: 36px; height: 36px; border-radius: 10px; background: var(--green-soft); color: var(--green);
+            border: none; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+
+        /* GRILLE BENTO PRINCIPALE */
+        .bento-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 10px; margin-bottom: 16px; align-items: stretch; }
+
+        /* GRAND FORMAT GAUCHE : PHARMACIES LES PLUS PROCHES EN CARRÉS */
+        .bento-nearest-box {
+            background: var(--green); color: white; border-radius: 22px; padding: 12px;
+            min-height: 230px; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px;
+        }
+        .bento-nearest-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        }
+        .bento-nearest-header strong { font-size: 0.88rem; line-height: 1.15; }
+        .nearest-squares-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%;
+        }
+        .nearest-square-item {
+            background: #FFFFFF; color: var(--text); border: none;
+            border-radius: 14px; padding: 8px; min-height: 86px; width: 100%;
+            display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+            text-align: left; cursor: pointer; transition: transform 0.12s;
+        }
+        .nearest-square-item:active { transform: scale(0.97); }
+        .sq-top-row { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; font-weight: 800; color: var(--green); }
+        .sq-name {
+            font-size: 0.73rem; font-weight: 800; color: var(--text); line-height: 1.15;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .sq-sub { font-size: 0.63rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+
+        /* COLONNE DROITE BENTO */
+        .bento-right-col { display: flex; flex-direction: column; gap: 10px; }
+
+        .bento-account-pharmas-card {
+            background: var(--surface); border: 1.5px solid var(--green); border-radius: 20px;
+            padding: 12px; cursor: pointer; text-align: left; flex: 1;
+            display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+        }
+        .bento-account-pharmas-card .mini-icon {
+            width: 32px; height: 32px; border-radius: 10px; background: var(--green-soft); color: var(--green);
+            display: flex; align-items: center; justify-content: center; font-size: 1rem;
+        }
+        .bento-account-pharmas-card strong { font-size: 0.88rem; color: var(--text); line-height: 1.2; }
+        .bento-account-pharmas-card small { font-size: 0.7rem; color: var(--muted); line-height: 1.2; }
+
+        .bento-split-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 1; }
+        .bento-half-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+            padding: 10px 8px; cursor: pointer; text-align: left;
+            display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+        }
+        .bento-half-card:hover { border-color: var(--green); background: var(--green-tint); }
+        .bento-half-card .half-ico { font-size: 1.1rem; }
+        .bento-half-card strong { font-size: 0.74rem; color: var(--text); line-height: 1.15; }
+        .bento-half-card small { font-size: 0.62rem; color: var(--muted); line-height: 1.15; }
+
+        .white-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+            padding: 16px; margin-bottom: 14px;
+        }
+        .white-card h3 { font-size: 1.02rem; font-weight: 700; margin-bottom: 10px; }
+
+        label { display: block; font-size: 0.74rem; font-weight: 700; color: var(--muted); text-transform: uppercase; margin: 12px 0 5px; }
+        input, select, textarea {
+            width: 100%; padding: 11px 13px; border: 1.5px solid var(--border); border-radius: 14px;
+            font-size: 0.88rem; background: var(--surface); color: var(--text);
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--green); }
+
+        .page-h1 { font-size: 1.65rem; font-weight: 800; margin: 10px 0 14px; letter-spacing: -0.02em; }
+        .segmented-bar {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+            padding: 4px; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 16px;
+        }
+        .seg-btn {
+            border: none; background: transparent; padding: 11px 14px; border-radius: 999px;
+            font-size: 0.88rem; font-weight: 700; color: var(--muted); cursor: pointer;
+        }
+        .seg-btn.active { background: var(--green); color: white; }
+
+        .empty-state-box { text-align: center; padding: 34px 16px; }
+        .empty-halo {
+            width: 80px; height: 80px; border-radius: 50%; background: var(--green-tint);
+            color: var(--green); font-size: 1.9rem; display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 14px;
+        }
+
+        .account-hero-banner {
+            background: var(--green); color: white; border-radius: 22px; padding: 18px;
+            display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; cursor: pointer;
+        }
+        .account-hero-left { display: flex; align-items: center; gap: 14px; }
+        .account-white-avatar {
+            width: 52px; height: 52px; border-radius: 50%; background: white; color: var(--green);
+            font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .account-group-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+            overflow: hidden; margin-bottom: 14px;
+        }
+        .account-row-btn {
+            width: 100%; background: transparent; border: none; border-bottom: 1px solid #F3F4F6;
+            padding: 15px 16px; display: flex; align-items: center; justify-content: space-between;
+            cursor: pointer; text-align: left;
+        }
+        .account-row-btn:last-child { border-bottom: none; }
+        .account-row-left { display: flex; align-items: center; gap: 14px; }
+        .row-icon-circle {
+            width: 38px; height: 38px; border-radius: 50%; background: var(--green-tint); color: var(--green);
+            display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;
+        }
+        .row-icon-circle.red { background: var(--danger-soft); color: var(--danger); }
+        .account-row-title { font-size: 0.94rem; font-weight: 700; color: var(--text); display: block; }
+        .account-row-sub { font-size: 0.77rem; color: var(--muted); display: block; margin-top: 2px; }
+        .brand-footer { text-align: center; color: var(--green); font-weight: 700; font-size: 0.85rem; margin-top: 18px; }
+
+        .order-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+            padding: 16px; margin-bottom: 14px;
+        }
+        .quote-row {
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+            padding: 9px 10px; border: 1px solid var(--border); border-radius: 12px; margin-top: 8px; font-size: 0.84rem;
+        }
+        .quote-row.disabled-row { background: #F9FAFB; opacity: 0.85; }
+        .quote-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); margin-right: 8px; flex-shrink: 0; }
+
+        .alert-info-box {
+            padding: 9px 12px; border-radius: 12px; font-size: 0.8rem; margin-top: 8px; line-height: 1.4;
+        }
+        .alert-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #FDE68A; }
+        .alert-rejected { background: var(--danger-soft); color: var(--danger); border: 1.5px solid #FCA5A5; font-weight: 600; }
+
+        .chat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 10px; margin-top: 12px; }
+        .chat-msgs { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+        .msg-bubble { padding: 8px 11px; border-radius: 12px; font-size: 0.8rem; max-width: 85%; }
+        .msg-client { background: var(--green-soft); color: var(--green-dark); align-self: flex-end; }
+        .msg-pharma { background: #E0F2FE; color: #075985; align-self: flex-start; }
+
+        .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+        .mode-pill {
+            border: 1.5px solid var(--border); border-radius: 14px; padding: 11px; text-align: center;
+            font-size: 0.82rem; font-weight: 700; cursor: pointer; background: var(--surface); color: var(--muted);
+        }
+        .mode-pill.active { border-color: var(--green); background: var(--green-tint); color: var(--green-dark); }
+
+        .pharma-item-card {
+            background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
+            padding: 13px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+        }
+        .pharma-item-card.online-eligible { cursor: pointer; }
+        .pharma-item-card.online-eligible.selected-pharma { border-color: var(--green); background: var(--green-tint); }
+        .pharma-item-card.local-only { background: #F9FAFB; border-style: dashed; cursor: pointer; }
+
+        .pill-badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; background: var(--green-soft); color: var(--green-dark); white-space: nowrap; }
+        .pill-badge.garde { background: #FEF3C7; color: #92400E; }
+        .pill-badge.local { background: #F3F4F6; color: #4B5563; }
+
+        .city-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; width: 100%; justify-content: center; }
+        .city-chip {
+            border: 1px solid var(--border); background: var(--bg); color: var(--text);
+            border-radius: 999px; padding: 6px 12px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+        }
+        .city-chip:hover { border-color: var(--green); color: var(--green); }
+
+        .subpage-topbar {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border);
+        }
+        .back-arrow-btn {
+            width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border);
+            background: var(--bg); font-size: 1.15rem; font-weight: 800; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .bottom-tabbar {
+            position: fixed; bottom: 0; width: 100%; max-width: 440px; height: 70px;
+            background: var(--surface); border-top: 1px solid var(--border);
+            display: grid; grid-template-columns: repeat(3, 1fr); z-index: 90;
+        }
+        .tab-btn {
+            background: transparent; border: none; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 4px; font-size: 0.75rem; font-weight: 600; color: var(--muted); cursor: pointer;
+        }
+        .tab-btn.active { color: var(--green); font-weight: 700; }
+        .tab-btn .tab-ico { font-size: 1.35rem; }
+
+        .courier-banner {
+            background: linear-gradient(135deg, #B45309, var(--courier)); color: white;
+            border-radius: 20px; padding: 18px; margin-bottom: 14px;
+        }
+        .btn-courier { background: var(--courier); color: white; border: none; border-radius: 14px; padding: 12px 16px; font-weight: 700; width: 100%; cursor: pointer; }
+        .btn-red { background: var(--danger); color: white; border: none; border-radius: 14px; padding: 11px 16px; font-weight: 700; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="role-onboarding-modal" class="full-modal">
+    <div class="location-hero">
+        <div class="pin-halo"><div class="pin-circle">✚</div></div>
+        <div id="step-choose-role" style="width:100%;">
+            <h1 class="hero-title">Bienvenue sur Le Projet Final</h1>
+            <p class="hero-sub">Choisissez votre profil pour démarrer sur la plateforme santé au Bénin.</p>
+            <button type="button" class="btn-green-pill" style="margin-bottom:12px;" onclick="selectFirstTimeRole('client')">
+                🧑 Utiliser comme Client
+            </button>
+            <button type="button" class="btn-courier" onclick="selectFirstTimeRole('livreur')">
+                🛵 Utiliser comme Livreur
+            </button>
+        </div>
+
+        <div id="step-client-signup" style="display:none; width:100%; text-align:left;">
+            <button type="button" class="modal-close-btn" style="margin-bottom:8px;" onclick="backToRoleChoice()">←</button>
+            <h2 class="hero-title" style="font-size:1.45rem;">Inscription Client</h2>
+            <p class="hero-sub" style="margin-bottom:12px;">Remplissez vos informations. L'e-mail est facultatif.</p>
+            <label>Nom *</label>
+            <input type="text" id="signup-nom" placeholder="Ex: D'AGUIAR">
+            <label>Prénom(s) *</label>
+            <input type="text" id="signup-prenom" placeholder="Ex: Youssouf Adebayo">
+            <label>Téléphone *</label>
+            <input type="tel" id="signup-tel" placeholder="Ex: 01 66 53 93 35">
+            <label>E-mail (facultatif)</label>
+            <input type="email" id="signup-email" placeholder="Optionnel">
+            <button type="button" class="btn-green-pill" style="margin-top:18px;" onclick="saveClientProfile()">Enregistrer mon compte</button>
+        </div>
+    </div>
+</div>
+
+<div id="address-picker-modal" class="full-modal">
+    <button type="button" class="modal-close-btn" onclick="closeAddressModal()">✕</button>
+    <div class="location-hero">
+        <div class="pin-halo"><div class="pin-circle">📍</div></div>
+        <h1 class="hero-title">Votre position au Bénin</h1>
+        <p class="hero-sub">Localisez les pharmacies les plus proches de votre position sur tout le territoire béninois (y compris les pharmacies locales hors compte en ligne).</p>
+
+        <button type="button" class="btn-green-pill" onclick="useCurrentGpsPosition()">
+            ➤ Utiliser ma position GPS
+        </button>
+
+        <div class="or-divider">ou choisir une ville / zone au Bénin</div>
+
+        <div class="search-input-box">
+            <span>🔍</span>
+            <input type="text" id="custom-address-input" placeholder="Ex: Cotonou, Porto-Novo, Calavi, Parakou, Bohicon..." onkeydown="if(event.key==='Enter') applyCustomAddress()">
+        </div>
+        <div class="city-chips">
+            <button type="button" class="city-chip" onclick="selectBeninCity('Cotonou, Bénin')">Cotonou</button>
+            <button type="button" class="city-chip" onclick="selectBeninCity('Abomey-Calavi, Bénin')">Calavi</button>
+            <button type="button" class="city-chip" onclick="selectBeninCity('Porto-Novo, Bénin')">Porto-Novo</button>
+            <button type="button" class="city-chip" onclick="selectBeninCity('Parakou, Bénin')">Parakou</button>
+            <button type="button" class="city-chip" onclick="selectBeninCity('Bohicon, Bénin')">Bohicon</button>
+        </div>
+        <button type="button" class="btn-green-pill" style="margin-top:14px; background:#111827;" onclick="applyCustomAddress()">
+            Valider cette localisation
+        </button>
+    </div>
+</div>
+
+<div id="pharmacy-location-modal" class="full-modal">
+    <button type="button" class="modal-close-btn" onclick="closePharmacyLocationModal()">✕</button>
+    <div id="pharmacy-location-body" style="margin-top:10px;"></div>
+</div>
+
+<div id="pharmacy-account-page" class="full-modal">
+    <div class="subpage-topbar">
+        <button type="button" class="back-arrow-btn" onclick="closeAccountPharmaciesPage()">←</button>
+        <div style="flex:1;">
+            <strong style="font-size:1.05rem; display:block;">Pharmacies avec compte</strong>
+            <small style="color:var(--muted);" id="subpage-quota-badge">0 / 3 commandes actives</small>
+        </div>
+        <span class="pill-badge">Achat en ligne</span>
+    </div>
+
+    <div class="white-card">
+        <h3>1. Sélectionnez votre pharmacie partenaire</h3>
+        <p style="font-size:0.8rem; color:var(--muted); margin-bottom:10px;">
+            Classées de la plus proche à la plus éloignée autour de <b id="subpage-client-pos">Cotonou, Bénin</b>.
+        </p>
+        <div id="subpage-account-pharmacies-list"></div>
+    </div>
+
+    <div class="white-card" style="border-color:var(--green);">
+        <h3>2. Votre demande pour <span id="selected-pharma-title" style="color:var(--green);">la pharmacie</span></h3>
+
+        <label>Mode de réception</label>
+        <div class="mode-switch">
+            <div id="pill-deplacement" class="mode-pill active" onclick="setOrderMode('deplacement')">🚶‍♂️ Retrait direct (Code)</div>
+            <div id="pill-livraison" class="mode-pill" onclick="setOrderMode('livraison')">🛵 Livraison GPS</div>
+        </div>
+
+        <label>Ordonnance (Photo ou Fiche / Document)</label>
+        <input type="file" id="order-photo-file" accept="image/*,.pdf,.doc,.docx,.txt" onchange="previewPrescription(event)">
+        <img id="order-photo-preview" style="display:none; max-width:100%; max-height:140px; border-radius:12px; margin-top:8px;">
+        <div id="order-doc-label" style="display:none; margin-top:6px; font-size:0.8rem; font-weight:700; color:var(--green-dark);"></div>
+
+        <label>Écrire les médicaments souhaités</label>
+        <textarea id="order-meds-input" rows="3" placeholder="Ex: Paracétamol 1000mg, Artéméther 80mg..."></textarea>
+
+        <button type="button" class="btn-green-pill" style="margin-top:14px;" onclick="prepareCartSelection()">
+            Vérifier disponibilité & montants
+        </button>
+
+        <div id="cart-selection-panel" style="display:none; margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+            <h4 style="font-size:0.95rem; font-weight:800; margin-bottom:6px;">3. Cochez les produits qui vous arrangent</h4>
+            <div id="cart-items-list"></div>
+            <div id="cart-ordonnance-note" style="display:none; margin-top:8px;"></div>
+            <div style="display:flex; justify-content:space-between; font-weight:800; margin-top:10px; font-size:0.95rem;">
+                <span>Sous-total coché :</span>
+                <span id="cart-subtotal-val">0 F CFA</span>
+            </div>
+            <button type="button" class="btn-green-pill" style="margin-top:12px;" onclick="finalizeAndSendOrder()">
+                Valider et envoyer à la pharmacie
+            </button>
+        </div>
+    </div>
+</div>
+
+<div id="carnet-modal" class="full-modal">
+    <button type="button" class="modal-close-btn" onclick="closeCarnetModal()">✕</button>
+    <div style="margin-top:12px;">
+        <h2 class="hero-title" style="font-size:1.5rem;">🔒 Mon Carnet de Santé</h2>
+        <p class="greeting-sub">Accès protégé par mot de passe confidentiel.</p>
+
+        <div id="carnet-lock-panel" class="white-card">
+            <div id="carnet-unlock-form">
+                <label>Mot de passe du carnet</label>
+                <input type="password" id="carnet-pass-input" placeholder="Entrez votre mot de passe">
+                <button type="button" class="btn-green-pill" style="margin-top:14px;" onclick="unlockCarnet()">Déverrouiller</button>
+                <p style="text-align:center; margin-top:14px; font-size:0.85rem; color:var(--muted);">
+                    Pas encore de mot de passe ? <span style="color:var(--green); font-weight:700; cursor:pointer;" onclick="toggleCarnetMode('create')">Créer un mot de passe</span>
+                </p>
+            </div>
+            <div id="carnet-create-form" style="display:none;">
+                <label>Créer un mot de passe</label>
+                <input type="password" id="carnet-new-pass1" placeholder="Mot de passe">
+                <label>Confirmer le mot de passe</label>
+                <input type="password" id="carnet-new-pass2" placeholder="Confirmer">
+                <button type="button" class="btn-green-pill" style="margin-top:14px;" onclick="createCarnetPassword()">Enregistrer le mot de passe</button>
+            </div>
+        </div>
+
+        <div id="carnet-content-panel" class="white-card" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span class="pill-badge">Déverrouillé</span>
+                <button type="button" class="btn-red" style="padding:7px 12px; font-size:0.78rem;" onclick="lockCarnet()">Verrouiller</button>
+            </div>
+            <label>Allergies connues</label>
+            <textarea id="carnet-allergies" rows="2" placeholder="Ex: Pénicilline..."></textarea>
+            <label>Traitements / Notes confidentielles</label>
+            <textarea id="carnet-notes" rows="3" placeholder="Informations médicales privées..."></textarea>
+            <button type="button" class="btn-green-pill" style="margin-top:14px;" onclick="saveCarnetNotes()">Enregistrer</button>
+        </div>
+    </div>
+</div>
+
+<div id="courier-auth-modal" class="full-modal">
+    <button type="button" class="modal-close-btn" onclick="closeCourierAuthModal()">✕</button>
+    <div style="margin-top:10px;">
+        <div id="courier-login-box" class="white-card">
+            <h3>🛵 Connexion Livreur</h3>
+            <p class="greeting-sub" style="margin-bottom:8px;">Accédez à vos courses envoyées par les pharmacies.</p>
+            <label>Identifiant ou téléphone</label>
+            <input type="text" id="liv-id-input" placeholder="Ex: kossi">
+            <label>Mot de passe</label>
+            <input type="password" id="liv-pass-input" placeholder="••••••••">
+            <button type="button" class="btn-courier" style="margin-top:16px;" onclick="loginCourier()">Se connecter</button>
+            <p style="text-align:center; margin-top:14px; font-size:0.85rem; color:var(--muted);">
+                Nouveau livreur ? <span style="color:var(--courier); font-weight:700; cursor:pointer;" onclick="switchCourierAuthView('register')">Faire une demande de compte</span>
+            </p>
+        </div>
+
+        <div id="courier-register-box" class="white-card" style="display:none;">
+            <h3>🪪 Demande de Compte Livreur</h3>
+            <label>Nom et Prénom *</label>
+            <input type="text" id="liv-req-nom" placeholder="MENSAH Kossi">
+            <label>Téléphone *</label>
+            <input type="tel" id="liv-req-tel" placeholder="01 96 00 00 00">
+            <label>Moyen de déplacement *</label>
+            <input type="text" id="liv-req-vehicule" placeholder="Moto / Scooter">
+            <label>Matricule *</label>
+            <input type="text" id="liv-req-plaque" placeholder="BJ 4582 MD">
+            <label>Zone / Ville au Bénin *</label>
+            <input type="text" id="liv-req-zone" placeholder="Cotonou">
+            <label>Mode de paiement *</label>
+            <select id="liv-req-paiement">
+                <option value="Mobile Money">Mobile Money</option>
+                <option value="Virement bancaire">Virement bancaire</option>
+                <option value="Espèces">Espèces</option>
+                <option value="Carte bancaire">Carte bancaire</option>
+            </select>
+            <label>Identifiant souhaité *</label>
+            <input type="text" id="liv-req-id" placeholder="kossi_livreur">
+            <label>Mot de passe *</label>
+            <input type="password" id="liv-req-pass" placeholder="••••••••">
+            <button type="button" class="btn-courier" style="margin-top:16px;" onclick="submitCourierRequest()">Envoyer ma demande</button>
+            <p style="text-align:center; margin-top:14px; font-size:0.85rem; color:var(--muted);">
+                Déjà inscrit ? <span style="color:var(--courier); font-weight:700; cursor:pointer;" onclick="switchCourierAuthView('login')">Se connecter</span>
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="phone-shell">
+
+    <div id="client-header" class="home-top-bar">
+        <button type="button" class="address-pill" onclick="openAddressModal()">
+            <span class="address-icon-badge">📍</span>
+            <span>
+                <span class="address-label">POSITION • BÉNIN</span>
+                <span class="address-value"><span id="header-address-text">Cotonou, Bénin</span> ⌄</span>
+            </span>
+        </button>
+        <button type="button" class="avatar-circle" id="header-avatar-btn" onclick="openMainTab('compte', 2)">CL</button>
+    </div>
+
+    <section id="page-accueil" class="page-container active">
+        <h1 class="greeting-title" id="home-greeting">Bonjour</h1>
+        <p class="greeting-sub" id="home-substatus">Pharmacies les plus proches autour de vous au Bénin.</p>
+
+        <div class="search-bar-card">
+            <span style="color:var(--muted);">🔍</span>
+            <input type="text" id="home-search-input" placeholder="Médicament ou pharmacie..." oninput="renderPharmaciesAndCatalog()">
+            <button type="button" class="barcode-chip" title="Commander" onclick="openAccountPharmaciesPage()">⊞</button>
+        </div>
+
+        <div class="bento-grid">
+            <div class="bento-nearest-box">
+                <div class="bento-nearest-header">
+                    <strong>📍 Pharmacies les plus proches</strong>
+                    <span style="font-size:0.7rem; background:rgba(255,255,255,0.2); padding:2px 7px; border-radius:999px;">Bénin</span>
+                </div>
+                <div class="nearest-squares-grid" id="nearest-pharmacies-squares"></div>
+            </div>
+
+            <div class="bento-right-col">
+                <button type="button" class="bento-account-pharmas-card" onclick="openAccountPharmaciesPage()">
+                    <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+                        <span class="mini-icon">🏥</span>
+                        <span class="pill-badge" id="account-pharma-count-badge">En ligne</span>
+                    </div>
+                    <div>
+                        <strong>Pharmacies avec compte</strong>
+                        <small>Commander produits ou ordonnance</small>
+                    </div>
+                </button>
+
+                <div class="bento-split-row">
+                    <button type="button" class="bento-half-card" onclick="openCarnetModal()">
+                        <span class="half-ico">🔒</span>
+                        <div>
+                            <strong>Carnet de santé</strong>
+                            <small>Dossier privé</small>
+                        </div>
+                    </button>
+                    <button type="button" class="bento-half-card" onclick="reorderLast()">
+                        <span class="half-ico">↻</span>
+                        <div>
+                            <strong>Commander à nouveau</strong>
+                            <small>Dernier panier</small>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="pharmacies-list-container"></div>
+    </section>
+
+    <section id="page-commandes" class="page-container">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 14px;">
+            <h1 class="page-h1" style="margin:0;">Mes commandes</h1>
+            <span class="pill-badge" id="orders-limit-pill">0 / 3 actives</span>
+        </div>
+
+        <div class="segmented-bar">
+            <button type="button" id="seg-btn-encours" class="seg-btn active" onclick="switchOrdersFilter('encours')">En cours • <span id="count-encours">0</span></button>
+            <button type="button" id="seg-btn-passees" class="seg-btn" onclick="switchOrdersFilter('passees')">Passées • <span id="count-passees">0</span></button>
+        </div>
+
+        <div id="orders-list-render"></div>
+    </section>
+
+    <section id="page-compte" class="page-container">
+        <h1 class="page-h1">Mon compte</h1>
+
+        <div id="client-account-view">
+            <div class="account-hero-banner" onclick="openClientProfileEditor()">
+                <div class="account-hero-left">
+                    <div class="account-white-avatar" id="account-initials">CL</div>
+                    <div>
+                        <div style="font-size:1.15rem; font-weight:800;" id="account-fullname">Client</div>
+                        <div style="font-size:0.84rem; opacity:0.9;" id="account-contact">Téléphone</div>
+                    </div>
+                </div>
+                <span style="font-size:1.3rem;">›</span>
+            </div>
+
+            <div class="account-group-card">
+                <button type="button" class="account-row-btn" onclick="openAddressModal()">
+                    <span class="account-row-left">
+                        <span class="row-icon-circle">📍</span>
+                        <span>
+                            <span class="account-row-title">Localisation au Bénin</span>
+                            <span class="account-row-sub" id="account-addr-sub">Cotonou, Bénin</span>
+                        </span>
+                    </span>
+                    <span style="color:var(--muted);">›</span>
+                </button>
+
+                <button type="button" class="account-row-btn" onclick="openCarnetModal()">
+                    <span class="account-row-left">
+                        <span class="row-icon-circle">🔒</span>
+                        <span>
+                            <span class="account-row-title">Carnet de santé confidentiel</span>
+                            <span class="account-row-sub">Protégé par mot de passe</span>
+                        </span>
+                    </span>
+                    <span style="color:var(--muted);">›</span>
+                </button>
+
+                <button type="button" class="account-row-btn" onclick="openCourierAuthModal('login')">
+                    <span class="account-row-left">
+                        <span class="row-icon-circle">🛵</span>
+                        <span>
+                            <span class="account-row-title">Espace Livreur</span>
+                            <span class="account-row-sub">Connexion ou demande de compte livreur</span>
+                        </span>
+                    </span>
+                    <span style="color:var(--muted);">›</span>
+                </button>
+            </div>
+
+            <div class="account-group-card">
+                <button type="button" class="account-row-btn" onclick="openMainTab('commandes', 1)">
+                    <span class="account-row-left">
+                        <span class="row-icon-circle">🔔</span>
+                        <span>
+                            <span class="account-row-title">Suivi de commandes (max 3 actives)</span>
+                            <span class="account-row-sub">Devis, code de retrait et livraison</span>
+                        </span>
+                    </span>
+                    <span style="color:var(--muted);">›</span>
+                </button>
+
+                <button type="button" class="account-row-btn" onclick="openClientProfileEditor()">
+                    <span class="account-row-left">
+                        <span class="row-icon-circle">ⓘ</span>
+                        <span>
+                            <span class="account-row-title">Modifier mon profil</span>
+                            <span class="account-row-sub">Nom, prénom, téléphone, e-mail</span>
+                        </span>
+                    </span>
+                    <span style="color:var(--muted);">›</span>
+                </button>
+            </div>
+
+            <div class="account-group-card">
+                <button type="button" class="account-row-btn" onclick="resetClientSession()">
+                    <span class="account-row-left">
+                        <span class="row-icon-circle red">✕</span>
+                        <span>
+                            <span class="account-row-title" style="color:var(--danger);">Changer de profil / réinitialiser</span>
+                        </span>
+                    </span>
+                </button>
+            </div>
+
+            <div class="brand-footer">✚ Le Projet Final</div>
+        </div>
+
+        <div id="courier-account-view" style="display:none;">
+            <div class="courier-banner">
+                <div style="font-size:0.8rem; opacity:0.9;">Solde Acompte (10% par course)</div>
+                <div style="font-size:1.7rem; font-weight:800; margin:4px 0;"><span id="liv-acompte-val">10 000</span> F CFA</div>
+                <div style="font-size:0.84rem;" id="liv-nom-label">Livreur connecté</div>
+            </div>
+
+            <div id="liv-mission-active-box"></div>
+
+            <div class="white-card">
+                <h3>📦 Colis envoyés par les pharmacies</h3>
+                <div id="liv-incoming-list"></div>
+            </div>
+
+            <button type="button" class="btn-red" style="width:100%;" onclick="logoutCourier()">Déconnexion livreur</button>
+        </div>
+    </section>
+
+    <nav class="bottom-tabbar">
+        <button type="button" class="tab-btn active" onclick="openMainTab('accueil', 0)">
+            <span class="tab-ico">🏠</span>
+            <span>Accueil</span>
+        </button>
+        <button type="button" class="tab-btn" onclick="openMainTab('commandes', 1)">
+            <span class="tab-ico">🧾</span>
+            <span>Commandes</span>
+        </button>
+        <button type="button" class="tab-btn" onclick="openMainTab('compte', 2)">
+            <span class="tab-ico">👤</span>
+            <span>Compte</span>
+        </button>
+    </nav>
+</div>
+
+<script>
+    const FRAIS_COURSE_BASE = 1000;
+    const COMMISSION_APP = 0.10;
+    const MAX_COMMANDES_PAR_CLIENT = 3;
+
+    const PHARMACIES_HORS_COMPTE_BENIN = [
+        { nom: "Pharmacie des Lagunes", quartier: "Cotonou • Akpakpa", ville: "Cotonou", lat: 6.358, lng: 2.442, tel: "21 33 00 00", hasAccount: false },
+        { nom: "Pharmacie Saint-Michel", quartier: "Cotonou • St-Michel", ville: "Cotonou", lat: 6.372, lng: 2.412, tel: "21 32 00 00", hasAccount: false },
+        { nom: "Pharmacie de l'Ouémé", quartier: "Porto-Novo • Centre", ville: "Porto-Novo", lat: 6.496, lng: 2.603, tel: "20 21 00 00", hasAccount: false },
+        { nom: "Pharmacie du Plateau", quartier: "Abomey-Calavi • Tankpè", ville: "Abomey-Calavi", lat: 6.448, lng: 2.355, tel: "21 36 00 00", hasAccount: false },
+        { nom: "Pharmacie Borgou Santé", quartier: "Parakou • Banikanni", ville: "Parakou", lat: 9.337, lng: 2.630, tel: "23 61 00 00", hasAccount: false },
+        { nom: "Pharmacie Zou Espoir", quartier: "Bohicon • Centre", ville: "Bohicon", lat: 7.178, lng: 2.066, tel: "22 51 00 00", hasAccount: false }
+    ];
+
+    let currentOrderMode = "deplacement";
+    let ordersTabFilter = "encours";
+    let prescriptionData = null;
+    let draftCartItems = [];
+    let selectedAccountPharmacyName = "";
+    let pharmaMapInstance = null;
+
+    function readLS(key, fallback) {
+        try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; }
+    }
+    function writeLS(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    }
+
+    let clientProfile = readLS('pf12_profil_client', null);
+    let clientAddress = readLS('pf12_client_address', 'Cotonou, Bénin');
+    let pharmacies = readLS('pf12_pharmacies', [
+        { nom: "Pharmacie Camp Guézo", quartier: "Cotonou Centre", ville: "Cotonou", lat: 6.3620, lng: 2.4210, tel: "01 66 53 93 35", id: "pharma_guezo", pass: "1234", enRegle: true, deGarde: true, bloque: false, modePaiement: "Mobile Money", statutPaiement: "À jour", revenuBoite: 0 }
+    ]);
+    let livreurs = readLS('pf12_livreurs', [
+        { id: "kossi", pass: "1234", nom: "MENSAH Kossi", tel: "0196000000", vehicule: "Yamaha Crypton", plaque: "BJ4582", zones: "Cotonou", acompte: 10000, historique: [], bloque: false, modePaiement: "Mobile Money", statutPaiement: "À jour" }
+    ]);
+    let demandesLivreurs = readLS('pf12_demandes_liv', []);
+    let stocks = readLS('pf12_stocks', [
+        { nom: "Artéméther 80mg", type: "Médicaments", prix: 3500, qte: 42, emplacement: "Rayon A1", sousOrdonnance: true },
+        { nom: "Paracétamol 1000mg", type: "Médicaments", prix: 1200, qte: 10, emplacement: "Rayon A2", sousOrdonnance: false },
+        { nom: "Amoxicilline 500mg", type: "Médicaments", prix: 1800, qte: 0, emplacement: "Rayon A3", sousOrdonnance: true },
+        { nom: "Huile de Karité Pure", type: "Huiles", prix: 2500, qte: 18, emplacement: "Rayon B1", sousOrdonnance: false }
+    ]);
+    let tables = readLS('pf12_tables', []);
+    let pastOrders = readLS('pf12_commandes_passees', []);
+    let activeCourierSession = readLS('pf12_session_livreur', null);
+
+    const TAB_ID = sessionStorage.getItem('pf12_tab_id') || ('t_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+    sessionStorage.setItem('pf12_tab_id', TAB_ID);
+
+    function syncAllData() {
+        pharmacies = readLS('pf12_pharmacies', pharmacies);
+        livreurs = readLS('pf12_livreurs', livreurs);
+        demandesLivreurs = readLS('pf12_demandes_liv', demandesLivreurs);
+        stocks = readLS('pf12_stocks', stocks);
+        tables = readLS('pf12_tables', tables);
+        pastOrders = readLS('pf12_commandes_passees', pastOrders);
+    }
+
+    function getClientActiveOrders() {
+        if (!clientProfile) return tables;
+        return tables.filter(t => t.clientTel === clientProfile.tel);
+    }
+
+    function reportPresence() {
+        const presence = readLS('pf12_presence', {});
+        const now = Date.now();
+        Object.keys(presence).forEach(k => { if (now - (presence[k].ts || 0) > 30000) delete presence[k]; });
+        if (activeCourierSession) {
+            const onMission = tables.some(t => t.livreurEnChargeId === activeCourierSession.id && t.colisPretPourLivreur && t.courseAcceptee);
+            presence[TAB_ID] = { role: 'livreur', id: activeCourierSession.id, nom: activeCourierSession.nom, enCourse: onMission, ts: now };
+        } else if (clientProfile) {
+            presence[TAB_ID] = { role: 'client', id: clientProfile.tel, nom: clientProfile.nomComplet, enCourse: false, ts: now };
+        }
+        writeLS('pf12_presence', presence);
+    }
+    setInterval(reportPresence, 8000);
+    window.addEventListener('beforeunload', () => {
+        const p = readLS('pf12_presence', {});
+        delete p[TAB_ID];
+        writeLS('pf12_presence', p);
+    });
+
+    function initAppUI() {
+        syncAllData();
+        const firstName = clientProfile ? (clientProfile.prenom || clientProfile.nomComplet.split(' ')[0]) : 'Client';
+        const initials = clientProfile ? ((clientProfile.prenom?.[0] || '') + (clientProfile.nom?.[0] || '')).toUpperCase() || 'CL' : 'CL';
+        document.getElementById('home-greeting').innerText = `Bonjour ${firstName}`;
+        document.getElementById('header-avatar-btn').innerText = initials;
+        document.getElementById('account-white-avatar').innerText = initials;
+        document.getElementById('account-fullname').innerText = clientProfile ? clientProfile.nomComplet : 'Client';
+        document.getElementById('account-contact').innerText = clientProfile ? (clientProfile.tel + (clientProfile.email ? ' • ' + clientProfile.email : '')) : 'Non renseigné';
+        document.getElementById('header-address-text').innerText = clientAddress;
+        document.getElementById('account-addr-sub').innerText = clientAddress;
+
+        renderPharmaciesAndCatalog();
+        renderOrders();
+        renderAccountView();
+        reportPresence();
+
+        if (!clientProfile && !activeCourierSession) {
+            document.getElementById('role-onboarding-modal').classList.add('active');
+            document.getElementById('step-choose-role').style.display = 'block';
+            document.getElementById('step-client-signup').style.display = 'none';
+        }
+    }
+
+    function selectFirstTimeRole(role) {
+        if (role === 'client') {
+            document.getElementById('step-choose-role').style.display = 'none';
+            document.getElementById('step-client-signup').style.display = 'block';
+        } else {
+            document.getElementById('role-onboarding-modal').classList.remove('active');
+            openCourierAuthModal('login');
+        }
+    }
+
+    function backToRoleChoice() {
+        document.getElementById('step-client-signup').style.display = 'none';
+        document.getElementById('step-choose-role').style.display = 'block';
+    }
+
+    function saveClientProfile() {
+        const nom = document.getElementById('signup-nom').value.trim();
+        const prenom = document.getElementById('signup-prenom').value.trim();
+        const tel = document.getElementById('signup-tel').value.trim();
+        const email = document.getElementById('signup-email').value.trim();
+        if (!nom || !prenom || !tel) { alert("Remplissez au moins le nom, le prénom et le téléphone."); return; }
+
+        clientProfile = { nom, prenom, tel, email, nomComplet: `${nom.toUpperCase()} ${prenom}` };
+        writeLS('pf12_profil_client', clientProfile);
+
+        const users = readLS('pf12_clients_inscrits', []);
+        if (!users.some(u => u.tel === tel)) {
+            users.push({ ...clientProfile, dateInscription: new Date().toISOString() });
+            writeLS('pf12_clients_inscrits', users);
+        }
+        document.getElementById('role-onboarding-modal').classList.remove('active');
+        initAppUI();
+    }
+
+    function openClientProfileEditor() {
+        if (clientProfile) {
+            document.getElementById('signup-nom').value = clientProfile.nom || '';
+            document.getElementById('signup-prenom').value = clientProfile.prenom || '';
+            document.getElementById('signup-tel').value = clientProfile.tel || '';
+            document.getElementById('signup-email').value = clientProfile.email || '';
+        }
+        document.getElementById('role-onboarding-modal').classList.add('active');
+        document.getElementById('step-choose-role').style.display = 'none';
+        document.getElementById('step-client-signup').style.display = 'block';
+    }
+
+    function resetClientSession() {
+        if (!confirm("Réinitialiser le profil client actuel ?")) return;
+        localStorage.removeItem('pf12_profil_client');
+        clientProfile = null;
+        initAppUI();
+    }
+
+    function openAddressModal() { document.getElementById('address-picker-modal').classList.add('active'); }
+    function closeAddressModal() { document.getElementById('address-picker-modal').classList.remove('active'); }
+
+    function selectBeninCity(cityLabel) {
+        clientAddress = cityLabel;
+        writeLS('pf12_client_address', clientAddress);
+        closeAddressModal();
+        initAppUI();
+    }
+
+    function useCurrentGpsPosition() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    clientAddress = `GPS (${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)}) • Bénin`;
+                    writeLS('pf12_client_address', clientAddress);
+                    closeAddressModal();
+                    initAppUI();
+                },
+                () => {
+                    clientAddress = "Position GPS • Cotonou, Bénin";
+                    writeLS('pf12_client_address', clientAddress);
+                    closeAddressModal();
+                    initAppUI();
+                }
+            );
+        } else {
+            selectBeninCity("Position GPS • Cotonou, Bénin");
+        }
+    }
+
+    function applyCustomAddress() {
+        const val = document.getElementById('custom-address-input').value.trim();
+        if (!val) return;
+        clientAddress = val.toLowerCase().includes('bénin') || val.toLowerCase().includes('benin') ? val : `${val}, Bénin`;
+        writeLS('pf12_client_address', clientAddress);
+        document.getElementById('custom-address-input').value = '';
+        closeAddressModal();
+        initAppUI();
+    }
+
+    function openMainTab(tabName, idx) {
+        document.querySelectorAll('.page-container').forEach(p => p.classList.remove('active'));
+        document.getElementById('page-' + tabName).classList.add('active');
+        document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+        if (tabName === 'commandes') renderOrders();
+        if (tabName === 'compte') renderAccountView();
+    }
+
+    function computeProximityScore(itemVilleOrQuartier) {
+        const addr = (clientAddress || '').toLowerCase();
+        const zone = (itemVilleOrQuartier || '').toLowerCase();
+        if (!addr || !zone) return 2;
+        if (addr.includes(zone) || zone.includes(addr.split(',')[0].trim())) return 0;
+        if (addr.includes('cotonou') && zone.includes('calavi')) return 1;
+        return 2;
+    }
+
+    function getSortedAllPharmacies() {
+        const accountPharmacies = pharmacies.filter(p => p.enRegle && !p.bloque).map(p => ({ ...p, hasAccount: true }));
+        return [...accountPharmacies, ...PHARMACIES_HORS_COMPTE_BENIN].sort(
+            (a, b) => computeProximityScore(a.ville || a.quartier) - computeProximityScore(b.ville || b.quartier)
+        );
+    }
+
+    function resolveClientBeninCoords(callback) {
+        const fallbackByAddress = () => {
+            const addr = (clientAddress || '').toLowerCase();
+            if (addr.includes('calavi')) return [6.4485, 2.3557];
+            if (addr.includes('porto-novo') || addr.includes('porto novo')) return [6.4969, 2.6036];
+            if (addr.includes('parakou')) return [9.3372, 2.6303];
+            if (addr.includes('bohicon')) return [7.1783, 2.0667];
+            return [6.3654, 2.4183];
+        };
+
+        const coordsMatch = (clientAddress || '').match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+        if (coordsMatch) {
+            callback([parseFloat(coordsMatch[1]), parseFloat(coordsMatch[2])]);
+            return;
+        }
+
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                pos => callback([pos.coords.latitude, pos.coords.longitude]),
+                () => callback(fallbackByAddress()),
+                { timeout: 4000 }
+            );
+        } else {
+            callback(fallbackByAddress());
+        }
+    }
+
+    function initPharmacyGreenRouteMap(clientCoords, pharmaCoords, pharmaNom) {
+        const mapContainer = document.getElementById('pharma-route-map');
+        const summaryEl = document.getElementById('pharma-route-summary');
+        if (!mapContainer || typeof L === 'undefined') return;
+
+        if (pharmaMapInstance) {
+            pharmaMapInstance.remove();
+            pharmaMapInstance = null;
+        }
+
+        pharmaMapInstance = L.map('pharma-route-map').setView(clientCoords, 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(pharmaMapInstance);
+
+        L.circleMarker(clientCoords, {
+            radius: 8,
+            color: '#111827',
+            fillColor: '#2563EB',
+            fillOpacity: 1
+        }).addTo(pharmaMapInstance).bindPopup('Votre position actuelle');
+
+        L.circleMarker(pharmaCoords, {
+            radius: 8,
+            color: '#14532D',
+            fillColor: '#16A34A',
+            fillOpacity: 1
+        }).addTo(pharmaMapInstance).bindPopup(pharmaNom);
+
+        const renderGreenPolyline = (latLngList, km, min) => {
+            if (!pharmaMapInstance) return;
+            const greenLine = L.polyline(latLngList, {
+                color: '#16A34A',
+                weight: 5,
+                opacity: 0.92
+            }).addTo(pharmaMapInstance);
+            pharmaMapInstance.fitBounds(greenLine.getBounds(), { padding: [24, 24] });
+
+            if (summaryEl) {
+                summaryEl.innerText = (km != null && min != null)
+                    ? `🟢 Trajet le plus rapide : ~${km.toFixed(1)} km • ~${Math.max(1, Math.round(min))} min`
+                    : '🟢 Ligne verte : trajet direct entre votre position et la pharmacie';
+            }
+        };
+
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${clientCoords[1]},${clientCoords[0]};${pharmaCoords[1]},${pharmaCoords[0]}?overview=full&geometries=geojson`;
+        fetch(osrmUrl)
+            .then(res => res.json())
+            .then(data => {
+                if (data.routes && data.routes[0] && data.routes[0].geometry) {
+                    const route = data.routes[0];
+                    const latLngs = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+                    renderGreenPolyline(latLngs, route.distance / 1000, route.duration / 60);
+                } else {
+                    renderGreenPolyline([clientCoords, pharmaCoords], null, null);
+                }
+            })
+            .catch(() => {
+                renderGreenPolyline([clientCoords, pharmaCoords], null, null);
+            });
+    }
+
+    function openPharmacyLocationByIndex(idx) {
+        const all = getSortedAllPharmacies();
+        const p = all[idx];
+        if (!p) return;
+        const lat = p.lat || 6.3654;
+        const lng = p.lng || 2.4183;
+
+        const body = document.getElementById('pharmacy-location-body');
+        body.innerHTML = `
+            <h2 class="hero-title" style="font-size:1.3rem; text-align:left; margin-bottom:4px;">${p.nom}</h2>
+            <p style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
+                ${p.quartier || p.ville || 'Bénin'} • ${p.hasAccount ? 'Pharmacie partenaire avec compte' : 'Pharmacie locale'}
+            </p>
+            <div class="white-card" style="padding:12px; margin-bottom:10px;">
+                <div style="font-size:0.84rem; line-height:1.6;">
+                    <strong>Zone :</strong> ${p.quartier || p.ville || 'Bénin'} • <strong>Tél :</strong> ${p.tel || 'Non renseigné'}<br>
+                    <strong>Statut :</strong> ${p.hasAccount ? (p.deGarde ? '🌙 De garde • Compte actif' : '✅ Compte actif en ligne') : '📍 Repère local'}
+                </div>
+            </div>
+            ${p.hasAccount
+                ? `<button type="button" class="btn-green-pill" style="background:#111827; margin-bottom:10px;" id="btn-order-from-loc">🛒 Commander dans cette pharmacie</button>`
+                : ''
+            }
+            <div id="pharma-route-summary" style="font-size:0.82rem; font-weight:700; color:var(--green-dark); margin-bottom:6px;">
+                🟢 Calcul du trajet le plus rapide...
+            </div>
+            <div id="pharma-route-map" style="width:100%; height:240px; border-radius:16px; overflow:hidden; border:1.5px solid var(--border);"></div>
+        `;
+        document.getElementById('pharmacy-location-modal').classList.add('active');
+
+        const orderBtn = document.getElementById('btn-order-from-loc');
+        if (orderBtn) {
+            orderBtn.onclick = () => {
+                closePharmacyLocationModal();
+                openAccountPharmaciesPage(p.nom);
+            };
+        }
+
+        resolveClientBeninCoords(clientCoords => {
+            initPharmacyGreenRouteMap(clientCoords, [lat, lng], p.nom);
+        });
+    }
+
+    function closePharmacyLocationModal() {
+        if (pharmaMapInstance) {
+            pharmaMapInstance.remove();
+            pharmaMapInstance = null;
+        }
+        const mapContainer = document.getElementById('pharma-route-map');
+        if (mapContainer) mapContainer.innerHTML = '';
+        document.getElementById('pharmacy-location-modal').classList.remove('active');
+    }
+
+    function openAccountPharmaciesPage(preselectName) {
+        if (!clientProfile) { document.getElementById('role-onboarding-modal').classList.add('active'); return; }
+        syncAllData();
+
+        const activeClientOrders = getClientActiveOrders();
+        if (activeClientOrders.length >= MAX_COMMANDES_PAR_CLIENT) {
+            alert(`Vous avez déjà ${activeClientOrders.length} commandes actives (limite de ${MAX_COMMANDES_PAR_CLIENT} commandes par compte client). Finalisez ou attendez la clôture d'une commande avant d'en lancer une nouvelle.`);
+            openMainTab('commandes', 1);
+            return;
+        }
+
+        const accountPharmacies = pharmacies
+            .filter(p => p.enRegle && !p.bloque)
+            .sort((a, b) => computeProximityScore(a.ville || a.quartier) - computeProximityScore(b.ville || b.quartier));
+
+        if (!accountPharmacies.length) {
+            alert("Aucune pharmacie avec compte actif n'est disponible pour le moment.");
+            return;
+        }
+
+        if (preselectName && accountPharmacies.some(p => p.nom === preselectName)) {
+            selectedAccountPharmacyName = preselectName;
+        } else if (!selectedAccountPharmacyName || !accountPharmacies.some(p => p.nom === selectedAccountPharmacyName)) {
+            selectedAccountPharmacyName = accountPharmacies[0].nom;
+        }
+
+        document.getElementById('subpage-client-pos').innerText = clientAddress;
+        document.getElementById('subpage-quota-badge').innerText = `${activeClientOrders.length} / ${MAX_COMMANDES_PAR_CLIENT} commandes actives`;
+        document.getElementById('cart-selection-panel').style.display = 'none';
+        renderAccountPharmaciesSubpageList(accountPharmacies);
+        document.getElementById('pharmacy-account-page').classList.add('active');
+    }
+
+    function closeAccountPharmaciesPage() {
+        document.getElementById('pharmacy-account-page').classList.remove('active');
+    }
+
+    function selectAccountPharmacyInPage(pharmaName) {
+        selectedAccountPharmacyName = pharmaName;
+        const accountPharmacies = pharmacies
+            .filter(p => p.enRegle && !p.bloque)
+            .sort((a, b) => computeProximityScore(a.ville || a.quartier) - computeProximityScore(b.ville || b.quartier));
+        renderAccountPharmaciesSubpageList(accountPharmacies);
+    }
+
+    function renderAccountPharmaciesSubpageList(accountPharmacies) {
+        document.getElementById('selected-pharma-title').innerText = selectedAccountPharmacyName;
+        const container = document.getElementById('subpage-account-pharmacies-list');
+        container.innerHTML = '';
+        accountPharmacies.forEach(p => {
+            const isSel = p.nom === selectedAccountPharmacyName;
+            const div = document.createElement('div');
+            div.className = `pharma-item-card online-eligible ${isSel ? 'selected-pharma' : ''}`;
+            div.onclick = () => selectAccountPharmacyInPage(p.nom);
+            div.innerHTML = `
+                <div>
+                    <strong>🏥 ${p.nom}</strong> ${p.deGarde ? '<span class="pill-badge garde">🌙 De garde</span>' : ''}<br>
+                    <small style="color:var(--muted);">${p.quartier || p.ville || 'Bénin'} • Tél : ${p.tel || '—'}</small>
+                </div>
+                <span class="pill-badge">${isSel ? '✓ Sélectionnée' : 'Choisir'}</span>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function setOrderMode(mode) {
+        currentOrderMode = mode;
+        document.getElementById('pill-deplacement').classList.toggle('active', mode === 'deplacement');
+        document.getElementById('pill-livraison').classList.toggle('active', mode === 'livraison');
+    }
+
+    function renderPharmaciesAndCatalog() {
+        syncAllData();
+        const q = (document.getElementById('home-search-input').value || '').toLowerCase().trim();
+        const combined = getSortedAllPharmacies();
+        const accountPharmacies = combined.filter(p => p.hasAccount);
+
+        document.getElementById('account-pharma-count-badge').innerText = `${accountPharmacies.length} compte(s)`;
+
+        const squaresContainer = document.getElementById('nearest-pharmacies-squares');
+        squaresContainer.innerHTML = '';
+        const nearest4 = combined.slice(0, 4);
+        nearest4.forEach(p => {
+            const realIdx = combined.findIndex(item => item.nom === p.nom);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'nearest-square-item';
+            btn.onclick = () => openPharmacyLocationByIndex(realIdx);
+            btn.innerHTML = `
+                <div class="sq-top-row">
+                    <span>${p.hasAccount ? '🏥' : '📍'}</span>
+                    <span>${p.deGarde ? '🌙' : '🗺️'}</span>
+                </div>
+                <div class="sq-name">${p.nom}</div>
+                <div class="sq-sub">${p.quartier || p.ville || 'Bénin'}</div>
+            `;
+            squaresContainer.appendChild(btn);
+        });
+
+        const matchedStocks = q ? stocks.filter(s => s.nom.toLowerCase().includes(q) || (s.type || '').toLowerCase().includes(q)) : [];
+        const listBox = document.getElementById('pharmacies-list-container');
+
+        document.getElementById('home-substatus').innerText =
+            `Position : ${clientAddress} • Cliquez sur un carré pour voir sa localisation.`;
+
+        let html = '';
+
+        if (matchedStocks.length) {
+            html += `<div class="white-card"><h3>Résultats médicaments</h3>` + matchedStocks.map(m => {
+                const isRupture = (m.qte || 0) <= 0;
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #F3F4F6; gap:8px;">
+                        <div>
+                            <strong>${m.nom}</strong> ${m.sousOrdonnance ? '<span class="pill-badge garde">Ordonnance</span>' : ''}<br>
+                            <small style="color:${isRupture ? 'var(--danger)' : 'var(--muted)'};">${m.prix.toLocaleString()} F • ${isRupture ? 'En rupture de stock' : 'Stock : ' + m.qte}</small>
+                        </div>
+                        <button type="button" class="btn-green-pill" style="width:auto; padding:8px 12px; font-size:0.8rem;" onclick="quickAddMedicineFromName('${encodeURIComponent(m.nom)}')">Commander</button>
+                    </div>
+                `;
+            }).join('') + `</div>`;
+        }
+
+        const filteredPharma = q
+            ? combined.filter(p => p.nom.toLowerCase().includes(q) || (p.quartier || '').toLowerCase().includes(q) || (p.ville || '').toLowerCase().includes(q))
+            : combined;
+
+        html += `<div class="white-card"><h3>Toutes les pharmacies proches (${clientAddress})</h3>` + filteredPharma.map(p => {
+            const realIdx = combined.findIndex(item => item.nom === p.nom);
+            return `
+                <div class="pharma-item-card ${p.hasAccount ? 'online-eligible' : 'local-only'}" onclick="openPharmacyLocationByIndex(${realIdx})">
+                    <div>
+                        <strong>${p.hasAccount ? '🏥' : '📍'} ${p.nom}</strong> ${p.deGarde ? '<span class="pill-badge garde">🌙 De garde</span>' : ''}<br>
+                        <small style="color:var(--muted);">${p.quartier || p.ville || 'Bénin'}</small>
+                    </div>
+                    <span class="pill-badge ${p.hasAccount ? '' : 'local'}">${p.hasAccount ? 'Localisation / Achat' : 'Localisation'}</span>
+                </div>
+            `;
+        }).join('') + `</div>`;
+
+        listBox.innerHTML = html;
+    }
+
+    function quickAddMedicineFromName(encodedName) {
+        const medName = decodeURIComponent(encodedName);
+        openAccountPharmaciesPage();
+        const cur = document.getElementById('order-meds-input').value.trim();
+        document.getElementById('order-meds-input').value = cur ? `${cur}, ${medName}` : medName;
+    }
+
+    function previewPrescription(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const isImg = file.type && file.type.startsWith('image/');
+            prescriptionData = { type: isImg ? 'image' : 'file', name: file.name, data: ev.target.result };
+            const img = document.getElementById('order-photo-preview');
+            const docLbl = document.getElementById('order-doc-label');
+            if (isImg) {
+                img.src = ev.target.result;
+                img.style.display = 'block';
+                docLbl.style.display = 'none';
+            } else {
+                img.style.display = 'none';
+                docLbl.innerText = `📄 Fiche / Document joint : ${file.name}`;
+                docLbl.style.display = 'block';
+            }
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function prepareCartSelection() {
+        if (!clientProfile) { document.getElementById('role-onboarding-modal').classList.add('active'); return; }
+        syncAllData();
+        if (!selectedAccountPharmacyName) { alert("Sélectionnez une pharmacie avec compte."); return; }
+
+        const details = document.getElementById('order-meds-input').value.trim();
+        if (!details && !prescriptionData) {
+            alert("Écrivez vos médicaments ou joignez une ordonnance (photo ou fiche).");
+            return;
+        }
+
+        draftCartItems = [];
+        const tokens = details.split(/[,;\n]+/).map(t => t.trim()).filter(Boolean);
+
+        tokens.forEach(tok => {
+            const lowerTok = tok.toLowerCase();
+            const found = stocks.find(s =>
+                s.nom.toLowerCase().includes(lowerTok) ||
+                lowerTok.includes(s.nom.toLowerCase().split(' ')[0])
+            );
+            if (found) {
+                const enRupture = (found.qte || 0) <= 0;
+                draftCartItems.push({
+                    id: Date.now() + Math.random(),
+                    nom: found.nom,
+                    prix: found.prix,
+                    enRupture,
+                    sousOrdonnance: !!found.sousOrdonnance,
+                    choisi: !enRupture
+                });
+            } else {
+                draftCartItems.push({
+                    id: Date.now() + Math.random(),
+                    nom: tok,
+                    prix: 0,
+                    enRupture: false,
+                    sousOrdonnance: false,
+                    devisPharmacie: true,
+                    choisi: true
+                });
+            }
+        });
+
+        renderDraftCart();
+    }
+
+    function toggleDraftCartItem(idx) {
+        if (!draftCartItems[idx] || draftCartItems[idx].enRupture) return;
+        draftCartItems[idx].choisi = !draftCartItems[idx].choisi;
+        renderDraftCart();
+    }
+
+    function renderDraftCart() {
+        const panel = document.getElementById('cart-selection-panel');
+        const listEl = document.getElementById('cart-items-list');
+        const ordNoteEl = document.getElementById('cart-ordonnance-note');
+        panel.style.display = 'block';
+
+        if (!draftCartItems.length) {
+            listEl.innerHTML = `<p style="font-size:0.82rem; color:var(--muted);">Aucun produit écrit détecté. Votre ordonnance sera envoyée à la pharmacie pour devis.</p>`;
+        } else {
+            listEl.innerHTML = draftCartItems.map((it, idx) => {
+                if (it.enRupture) {
+                    return `
+                        <div class="quote-row disabled-row">
+                            <div>
+                                <strong style="color:var(--danger);">${it.nom}</strong><br>
+                                <small style="color:var(--danger);">En rupture de stock (mise à jour pharmacie)</small>
+                            </div>
+                            <span class="pill-badge local">Rupture</span>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="quote-row">
+                        <label style="margin:0; display:flex; align-items:center; text-transform:none; color:var(--text); cursor:pointer;">
+                            <input type="checkbox" ${it.choisi ? 'checked' : ''} onchange="toggleDraftCartItem(${idx})">
+                            <span>
+                                <strong>${it.nom}</strong>
+                                ${it.sousOrdonnance ? ' <span class="pill-badge garde">Sous ordonnance</span>' : ''}
+                                ${it.devisPharmacie ? ' <small style="color:var(--muted);">(Devis pharmacie)</small>' : ''}
+                            </span>
+                        </label>
+                        <strong>${it.prix > 0 ? it.prix.toLocaleString() + ' F' : 'À coter'}</strong>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        if (prescriptionData) {
+            ordNoteEl.style.display = 'block';
+            ordNoteEl.className = 'alert-info-box alert-warn';
+            ordNoteEl.innerHTML = `📄 <strong>Ordonnance jointe (${prescriptionData.name})</strong> : analyse automatique des montants si reconnue, sinon la pharmacie établit le devis et vous le renvoie à valider (signature ou cachet du prescripteur requis).`;
+        } else {
+            ordNoteEl.style.display = 'none';
+        }
+
+        const subtotal = draftCartItems.filter(i => i.choisi && !i.enRupture).reduce((s, i) => s + (i.prix || 0), 0);
+        document.getElementById('cart-subtotal-val').innerText = `${subtotal.toLocaleString()} F CFA`;
+    }
+
+    function finalizeAndSendOrder() {
+        syncAllData();
+        const activeClientOrders = getClientActiveOrders();
+        if (activeClientOrders.length >= MAX_COMMANDES_PAR_CLIENT) {
+            alert(`Limite de ${MAX_COMMANDES_PAR_CLIENT} commandes actives atteinte pour votre compte.`);
+            return;
+        }
+
+        const pharmaNom = selectedAccountPharmacyName;
+        const details = document.getElementById('order-meds-input').value.trim();
+
+        let numTable = 1;
+        while (tables.some(t => t.numeroTable === numTable)) numTable++;
+
+        const isLiv = currentOrderMode === 'livraison';
+        const codeRetrait = Math.floor(1000 + Math.random() * 9000);
+
+        const chosenItems = draftCartItems.filter(i => i.choisi && !i.enRupture);
+        const articlesProposes = chosenItems.length
+            ? chosenItems.map(i => ({ id: i.id, nom: i.nom, prix: i.prix || 0, sousOrdonnance: !!i.sousOrdonnance, choisi: true }))
+            : [{ id: Date.now(), nom: details || (prescriptionData ? `Ordonnance (${prescriptionData.name})` : 'Demande'), prix: 0, sousOrdonnance: !!prescriptionData, choisi: true }];
+
+        const hasOrdonnance = !!prescriptionData;
+        const hasSousOrdonnance = articlesProposes.some(a => a.sousOrdonnance);
+
+        const initialMsgs = [
+            {
+                auteur: 'pharma',
+                texte: hasOrdonnance
+                    ? 'Ordonnance reçue. Vérification de la signature/cachet et préparation du devis.'
+                    : 'Commande reçue par la pharmacie. Vérifiez les éléments cochés et suivez le statut ici.',
+                heure: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }
+        ];
+        if (hasSousOrdonnance) {
+            initialMsgs.push({
+                auteur: 'pharma',
+                texte: 'Information : un ou plusieurs médicaments demandés sont soumis à ordonnance.',
+                heure: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+        }
+
+        tables.push({
+            id: Date.now(),
+            numeroTable: numTable,
+            clientNom: clientProfile.nomComplet,
+            clientTel: clientProfile.tel,
+            adresse: clientAddress,
+            pharmaNom,
+            mode: isLiv ? 'Livraison GPS' : 'Retrait sur place (Code)',
+            isLivraison: isLiv,
+            codePin: codeRetrait,
+            details: details || (prescriptionData ? `Ordonnance : ${prescriptionData.name}` : ''),
+            photoOrdonnance: prescriptionData?.type === 'image' ? prescriptionData.data : null,
+            fichierOrdonnance: prescriptionData || null,
+            ordonnanceRejetee: false,
+            motifRejetOrdonnance: '',
+            statut: hasOrdonnance ? 'orange_ordonnance' : 'jaune_valide',
+            articlesProposes,
+            messages: initialMsgs,
+            colisPretPourLivreur: false,
+            courseAcceptee: false,
+            livreurEnChargeId: null,
+            refuseParLivreurs: [],
+            fraisLivraison: isLiv ? FRAIS_COURSE_BASE : 0
+        });
+
+        writeLS('pf12_tables', tables);
+
+        document.getElementById('order-meds-input').value = '';
+        document.getElementById('order-photo-file').value = '';
+        document.getElementById('order-photo-preview').style.display = 'none';
+        document.getElementById('order-doc-label').style.display = 'none';
+        document.getElementById('cart-selection-panel').style.display = 'none';
+        prescriptionData = null;
+        draftCartItems = [];
+
+        closeAccountPharmaciesPage();
+        openMainTab('commandes', 1);
+    }
+
+    function reorderLast() {
+        openAccountPharmaciesPage();
+        if (pastOrders.length) {
+            document.getElementById('order-meds-input').value = pastOrders[0].details || '';
+        }
+    }
+
+    function switchOrdersFilter(filter) {
+        ordersTabFilter = filter;
+        document.getElementById('seg-btn-encours').classList.toggle('active', filter === 'encours');
+        document.getElementById('seg-btn-passees').classList.toggle('active', filter === 'passees');
+        renderOrders();
+    }
+
+    function toggleOrderArticle(tableId, idx) {
+        const t = tables.find(x => x.id === tableId);
+        if (!t || t.ordonnanceRejetee) return;
+        t.articlesProposes[idx].choisi = !t.articlesProposes[idx].choisi;
+        writeLS('pf12_tables', tables);
+        renderOrders();
+    }
+
+    function confirmClientQuote(tableId) {
+        syncAllData();
+        const t = tables.find(x => x.id === tableId);
+        if (!t) return;
+        if (t.ordonnanceRejetee) {
+            alert("Cette ordonnance a été rejetée par la pharmacie. Envoyez une ordonnance avec signature ou cachet visible.");
+            return;
+        }
+        const selected = t.articlesProposes.filter(a => a.choisi);
+        if (!selected.length) { alert("Cochez au moins un produit à valider."); return; }
+
+        selected.forEach(item => {
+            const st = stocks.find(s => s.nom.toLowerCase() === item.nom.toLowerCase());
+            if (st && (st.qte || 0) > 0) {
+                st.qte = Math.max(0, st.qte - 1);
+            }
+        });
+        writeLS('pf12_stocks', stocks);
+
+        t.statut = 'jaune';
+        t.messages.push({
+            auteur: 'client',
+            texte: `Devis validé (${selected.map(s => s.nom).join(', ')}). Code de retrait : ${t.codePin}.`,
+            heure: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        writeLS('pf12_tables', tables);
+        renderPharmaciesAndCatalog();
+        renderOrders();
+    }
+
+    function sendClientChat(tableId) {
+        const t = tables.find(x => x.id === tableId);
+        const inp = document.getElementById('chat-inp-' + tableId);
+        const txt = inp?.value.trim();
+        if (!t || !txt) return;
+        t.messages.push({ auteur: 'client', texte: txt, heure: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+        inp.value = '';
+        writeLS('pf12_tables', tables);
+        renderOrders();
+    }
+
+    function renderOrders() {
+        syncAllData();
+        const activeClientOrders = getClientActiveOrders();
+        document.getElementById('count-encours').innerText = activeClientOrders.length;
+        document.getElementById('count-passees').innerText = pastOrders.length;
+        document.getElementById('orders-limit-pill').innerText = `${activeClientOrders.length} / ${MAX_COMMANDES_PAR_CLIENT} actives`;
+
+        const box = document.getElementById('orders-list-render');
+
+        if (ordersTabFilter === 'passees') {
+            if (!pastOrders.length) {
+                box.innerHTML = `<div class="empty-state-box"><div class="empty-halo">🧾</div><h3>Aucune commande passée</h3><p class="greeting-sub">Vos commandes finalisées apparaîtront ici.</p></div>`;
+                return;
+            }
+            box.innerHTML = pastOrders.map(o => `
+                <div class="order-card">
+                    <strong>${o.pharmaNom}</strong> • <span class="pill-badge">Terminée</span><br>
+                    <small style="color:var(--muted);">${o.details}</small>
+                </div>
+            `).join('');
+            return;
+        }
+
+        if (!activeClientOrders.length) {
+            box.innerHTML = `
+                <div class="empty-state-box">
+                    <div class="empty-halo">🧾</div>
+                    <h3>Aucune commande en cours</h3>
+                    <p class="greeting-sub">Vous pouvez lancer jusqu'à ${MAX_COMMANDES_PAR_CLIENT} commandes actives sur votre compte.</p>
+                    <button type="button" class="btn-green-pill" style="width:auto; padding:13px 24px;" onclick="openAccountPharmaciesPage()">Pharmacies avec compte</button>
+                </div>`;
+            return;
+        }
+
+        box.innerHTML = activeClientOrders.map(t => {
+            const total = t.articlesProposes.filter(a => a.choisi).reduce((s, a) => s + (a.prix || 0), 0);
+            const msgs = (t.messages || []).map(m => `<div class="msg-bubble ${m.auteur === 'client' ? 'msg-client' : 'msg-pharma'}"><b>${m.auteur === 'client' ? 'Moi' : 'Pharmacie'}:</b> ${m.texte}</div>`).join('');
+
+            const rows = t.articlesProposes.map((a, i) => {
+                const st = stocks.find(s => s.nom.toLowerCase() === a.nom.toLowerCase());
+                const ruptureNow = st ? (st.qte || 0) <= 0 : false;
+                return `
+                    <div class="quote-row ${ruptureNow ? 'disabled-row' : ''}">
+                        <label style="margin:0; display:flex; align-items:center; text-transform:none; color:var(--text); cursor:pointer;">
+                            <input type="checkbox" ${a.choisi && !ruptureNow ? 'checked' : ''} ${ruptureNow ? 'disabled' : ''} onchange="toggleOrderArticle(${t.id}, ${i})">
+                            <span>
+                                ${a.nom}
+                                ${a.sousOrdonnance ? ' <span class="pill-badge garde">Ordonnance</span>' : ''}
+                                ${ruptureNow ? ' <span style="color:var(--danger); font-weight:700;">(En rupture)</span>' : ''}
+                            </span>
+                        </label>
+                        <strong>${(a.prix || 0).toLocaleString()} F</strong>
+                    </div>
+                `;
+            }).join('');
+
+            const rejectedHtml = t.ordonnanceRejetee
+                ? `<div class="alert-info-box alert-rejected">❌ Ordonnance rejetée par la pharmacie : ${t.motifRejetOrdonnance || 'Signature ou cachet du prescripteur non visible.'}</div>`
+                : '';
+
+            let livStatus = '';
+            if (t.isLivraison && t.colisPretPourLivreur) {
+                const liv = livreurs.find(l => l.id === t.livreurEnChargeId);
+                livStatus = `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--green-soft); color:var(--green-dark); font-size:0.82rem; font-weight:700;">🛵 Colis confié au livreur ${liv ? liv.nom : ''}</div>`;
+            }
+
+            return `
+                <div class="order-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <strong>${t.pharmaNom}</strong>
+                        <span class="pill-badge">${t.mode}</span>
+                    </div>
+                    <div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:#FEF3C7; color:#92400E; font-weight:800;">
+                        🔑 Code de retrait : ${t.codePin} (à présenter à la pharmacie)
+                    </div>
+                    ${rejectedHtml}
+                    ${livStatus}
+                    <div style="margin-top:8px;">${rows}</div>
+                    <div style="display:flex; justify-content:space-between; margin-top:10px; font-weight:800;">
+                        <span>Total sélectionné</span>
+                        <span>${total.toLocaleString()} F CFA</span>
+                    </div>
+                    ${!t.ordonnanceRejetee && t.statut !== 'jaune' && t.statut !== 'verte_livraison'
+                        ? `<button type="button" class="btn-green-pill" style="margin-top:10px; padding:11px;" onclick="confirmClientQuote(${t.id})">Valider la sélection et le devis</button>`
+                        : ''}
+                    <div class="chat-box">
+                        <div class="chat-msgs">${msgs}</div>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" id="chat-inp-${t.id}" placeholder="Message à la pharmacie..." style="padding:8px 11px; font-size:0.84rem;">
+                            <button type="button" class="btn-green-pill" style="width:auto; margin:0; padding:0 14px; font-size:0.84rem;" onclick="sendClientChat(${t.id})">Envoyer</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function openCarnetModal() { document.getElementById('carnet-modal').classList.add('active'); }
+    function closeCarnetModal() { document.getElementById('carnet-modal').classList.remove('active'); }
+    function toggleCarnetMode(m) {
+        document.getElementById('carnet-unlock-form').style.display = m === 'login' ? 'block' : 'none';
+        document.getElementById('carnet-create-form').style.display = m === 'create' ? 'block' : 'none';
+    }
+    function createCarnetPassword() {
+        const p1 = document.getElementById('carnet-new-pass1').value;
+        const p2 = document.getElementById('carnet-new-pass2').value;
+        if (!p1 || p1 !== p2) { alert("Mots de passe différents."); return; }
+        writeLS('pf12_carnet_pass', p1);
+        toggleCarnetMode('login');
+        alert("Mot de passe enregistré.");
+    }
+    function unlockCarnet() {
+        const saved = readLS('pf12_carnet_pass', '');
+        if (!saved || document.getElementById('carnet-pass-input').value !== saved) { alert("Mot de passe incorrect."); return; }
+        document.getElementById('carnet-lock-panel').style.display = 'none';
+        document.getElementById('carnet-content-panel').style.display = 'block';
+        const data = readLS('pf12_carnet_data', { allergies: '', notes: '' });
+        document.getElementById('carnet-allergies').value = data.allergies || '';
+        document.getElementById('carnet-notes').value = data.notes || '';
+    }
+    function lockCarnet() {
+        document.getElementById('carnet-content-panel').style.display = 'none';
+        document.getElementById('carnet-lock-panel').style.display = 'block';
+        document.getElementById('carnet-pass-input').value = '';
+    }
+    function saveCarnetNotes() {
+        writeLS('pf12_carnet_data', {
+            allergies: document.getElementById('carnet-allergies').value,
+            notes: document.getElementById('carnet-notes').value
+        });
+        alert("Carnet enregistré.");
+    }
+
+    function openCourierAuthModal(view) {
+        switchCourierAuthView(view || 'login');
+        document.getElementById('courier-auth-modal').classList.add('active');
+    }
+    function closeCourierAuthModal() { document.getElementById('courier-auth-modal').classList.remove('active'); }
+    function switchCourierAuthView(view) {
+        document.getElementById('courier-login-box').style.display = view === 'login' ? 'block' : 'none';
+        document.getElementById('courier-register-box').style.display = view === 'register' ? 'block' : 'none';
+    }
+
+    function loginCourier() {
+        syncAllData();
+        const id = document.getElementById('liv-id-input').value.trim();
+        const pass = document.getElementById('liv-pass-input').value.trim();
+        const liv = livreurs.find(l => (l.id === id || l.tel === id) && l.pass === pass);
+        if (!liv) {
+            const pending = demandesLivreurs.some(d => d.id === id || d.tel === id);
+            alert(pending ? "Demande en attente de validation par l'administrateur." : "Identifiant ou mot de passe incorrect.");
+            return;
+        }
+        if (liv.bloque) {
+            alert("Compte livreur bloqué par l'administration" + (liv.motifBlocage ? " : " + liv.motifBlocage : "."));
+            return;
+        }
+        activeCourierSession = { id: liv.id, nom: liv.nom };
+        writeLS('pf12_session_livreur', activeCourierSession);
+        closeCourierAuthModal();
+        openMainTab('compte', 2);
+        renderAccountView();
+        reportPresence();
+    }
+
+    function submitCourierRequest() {
+        syncAllData();
+        const nom = document.getElementById('liv-req-nom').value.trim();
+        const tel = document.getElementById('liv-req-tel').value.trim();
+        const vehicule = document.getElementById('liv-req-vehicule').value.trim();
+        const plaque = document.getElementById('liv-req-plaque').value.trim();
+        const zones = document.getElementById('liv-req-zone').value.trim();
+        const modePaiement = document.getElementById('liv-req-paiement').value;
+        const id = document.getElementById('liv-req-id').value.trim();
+        const pass = document.getElementById('liv-req-pass').value.trim();
+        if (!nom || !tel || !id || !pass) { alert("Remplissez les champs obligatoires."); return; }
+
+        demandesLivreurs.unshift({
+            idReq: Date.now(), nom, tel, vehicule, plaque, zones, modePaiement,
+            statutPaiement: "En attente", id, pass, dateDemande: new Date().toLocaleString("fr-FR")
+        });
+        writeLS('pf12_demandes_liv', demandesLivreurs);
+        alert("Demande transmise à l'administrateur.");
+        switchCourierAuthView('login');
+    }
+
+    function logoutCourier() {
+        activeCourierSession = null;
+        localStorage.removeItem('pf12_session_livreur');
+        renderAccountView();
+        reportPresence();
+    }
+
+    function renderAccountView() {
+        syncAllData();
+        const isLiv = !!activeCourierSession;
+        document.getElementById('client-account-view').style.display = isLiv ? 'none' : 'block';
+        document.getElementById('courier-account-view').style.display = isLiv ? 'block' : 'none';
+        if (!isLiv) return;
+
+        const liv = livreurs.find(l => l.id === activeCourierSession.id);
+        if (!liv || liv.bloque) {
+            if (liv?.bloque) alert("Compte livreur bloqué par l'administration.");
+            logoutCourier();
+            return;
+        }
+
+        document.getElementById('liv-acompte-val').innerText = (liv.acompte || 0).toLocaleString();
+        document.getElementById('liv-nom-label').innerText = `${liv.nom} • ${liv.vehicule || ''}`;
+
+        const activeCourse = tables.find(t => t.livreurEnChargeId === liv.id && t.colisPretPourLivreur && t.courseAcceptee);
+        const activeBox = document.getElementById('liv-mission-active-box');
+        if (activeCourse) {
+            activeBox.innerHTML = `
+                <div class="white-card" style="border-color:var(--success);">
+                    <h3>🛵 Course en cours</h3>
+                    <p style="font-size:0.86rem; margin-bottom:10px;">
+                        <b>Pharmacie :</b> ${activeCourse.pharmaNom}<br>
+                        <b>Client :</b> ${activeCourse.clientNom} (${activeCourse.clientTel})<br>
+                        <b>Adresse :</b> ${activeCourse.adresse || clientAddress}
+                    </p>
+                    <button type="button" class="btn-green-pill" onclick="completeCourierMission(${activeCourse.id})">Valider la livraison</button>
+                </div>`;
+        } else {
+            activeBox.innerHTML = '';
+        }
+
+        const pendingCourses = tables.filter(t => t.isLivraison && t.colisPretPourLivreur && !t.courseAcceptee && t.livreurEnChargeId === liv.id);
+        const listBox = document.getElementById('liv-incoming-list');
+        if (!pendingCourses.length) {
+            listBox.innerHTML = `<p class="greeting-sub" style="margin:0;">Aucun colis envoyé par une pharmacie pour le moment.</p>`;
+        } else {
+            listBox.innerHTML = pendingCourses.map(c => `
+                <div class="order-card">
+                    <strong>${c.pharmaNom}</strong><br>
+                    <small style="color:var(--muted);">Client : ${c.clientNom} • ${c.adresse || clientAddress}</small>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+                        <button type="button" class="btn-red" onclick="rejectCourierMission(${c.id})">Refuser</button>
+                        <button type="button" class="btn-courier" onclick="acceptCourierMission(${c.id})">Accepter</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+    }
+
+    function acceptCourierMission(tableId) {
+        const t = tables.find(x => x.id === tableId);
+        if (!t) return;
+        t.courseAcceptee = true;
+        t.statut = 'verte_livraison';
+        writeLS('pf12_tables', tables);
+        renderAccountView();
+        reportPresence();
+    }
+
+    function rejectCourierMission(tableId) {
+        const t = tables.find(x => x.id === tableId);
+        if (!t || !activeCourierSession) return;
+        t.refuseParLivreurs = t.refuseParLivreurs || [];
+        t.refuseParLivreurs.push(activeCourierSession.id);
+        const nextLiv = livreurs.find(l => !l.bloque && !t.refuseParLivreurs.includes(l.id));
+        t.livreurEnChargeId = nextLiv ? nextLiv.id : null;
+        writeLS('pf12_tables', tables);
+        renderAccountView();
+    }
+
+    function completeCourierMission(tableId) {
+        syncAllData();
+        const t = tables.find(x => x.id === tableId);
+        const liv = livreurs.find(l => l.id === activeCourierSession?.id);
+        if (t && liv) {
+            const montantCourse = t.fraisLivraison || FRAIS_COURSE_BASE;
+            const commissionApp = Math.round(montantCourse * COMMISSION_APP);
+            liv.acompte = Math.max(0, (liv.acompte || 0) - commissionApp);
+            liv.historique = liv.historique || [];
+            liv.historique.push({
+                idCourse: t.id,
+                pharmaNom: t.pharmaNom,
+                clientNom: t.clientNom,
+                montantCourse,
+                commissionApp,
+                date: new Date().toISOString()
+            });
+            writeLS('pf12_livreurs', livreurs);
+
+            pastOrders.unshift({
+                id: t.id,
+                pharmaNom: t.pharmaNom,
+                details: t.details,
+                date: new Date().toLocaleDateString("fr-FR")
+            });
+            writeLS('pf12_commandes_passees', pastOrders);
+        }
+        tables = tables.filter(x => x.id !== tableId);
+        writeLS('pf12_tables', tables);
+        renderAccountView();
+        reportPresence();
+    }
+
+    window.addEventListener('storage', () => {
+        initAppUI();
+    });
+
+    initAppUI();
+</script>
+</body>
+</html>
