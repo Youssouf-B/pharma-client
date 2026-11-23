@@ -5,7 +5,7 @@
 (function () {
   var U = 'https://jvckjpxbjtosejidubfl.supabase.co/rest/v1/kv';
   var K = 'sb_publishable_wAMLvRHDjpCxNsybUEg3LQ_PewvfBpx';
-  var S = ['pf12_pharmacies','pf12_demandes_pha','pf12_stocks','pf12_tables','pf12_livreurs','pf12_demandes_liv','pf12_presence','pf12_clients_inscrits'];
+  var S = ['pf12_pharmacies','pf12_demandes_pha','pf12_stocks','pf12_tables','pf12_livreurs','pf12_demandes_liv','pf12_presence','pf12_clients_inscrits','pf12_archives'];
   var rawSet = Storage.prototype.setItem, dirty = {};
   function canon(v) { return JSON.stringify(v, function (k, x) { if (x && typeof x === 'object' && !Array.isArray(x)) { var o = {}; Object.keys(x).sort().forEach(function (n) { o[n] = x[n]; }); return o; } return x; }); }
   try {
@@ -552,6 +552,9 @@
             <input type="text" id="liv-req-id" placeholder="kossi_livreur">
             <label>Mot de passe *</label>
             <input type="password" id="liv-req-pass" placeholder="••••••••">
+            <label>Votre photo (obligatoire) *</label>
+            <input type="file" id="liv-req-photo" accept="image/*" capture="user" onchange="previewLivPhoto(event)">
+            <img id="liv-req-photo-prev" style="display:none;width:90px;height:90px;object-fit:cover;border-radius:50%;margin-top:8px;">
             <button type="button" class="btn-courier" style="margin-top:16px;" onclick="submitCourierRequest()">Envoyer ma demande</button>
             <p style="text-align:center; margin-top:14px; font-size:0.85rem; color:var(--muted);">
                 Déjà inscrit ? <span style="color:var(--courier); font-weight:700; cursor:pointer;" onclick="switchCourierAuthView('login')">Se connecter</span>
@@ -1526,7 +1529,7 @@
         t.statut = 'jaune';
         t.messages.push({
             auteur: 'client',
-            texte: `Devis validé (${selected.map(s => s.nom).join(', ')}). Code de retrait : ${t.codePin}.`,
+            texte: `Devis validé (${selected.map(s => s.nom).join(', ')}).`,
             heure: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
         writeLS('pf12_tables', tables);
@@ -1608,7 +1611,7 @@
             let livStatus = '';
             if (t.isLivraison && t.colisPretPourLivreur) {
                 const liv = livreurs.find(l => l.id === t.livreurEnChargeId);
-                livStatus = `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--green-soft); color:var(--green-dark); font-size:0.82rem; font-weight:700;">🛵 Colis confié au livreur ${liv ? liv.nom : ''}</div>`;
+                livStatus = `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--green-soft); color:var(--green-dark); font-size:0.82rem; font-weight:700;">🛵 ${t.colisRemis ? 'Colis remis au livreur, livraison en cours' : 'Colis confié au livreur'} ${liv ? liv.nom : ''}</div>`;
             }
 
             return `
@@ -1617,9 +1620,9 @@
                         <strong>${t.pharmaNom}</strong>
                         <span class="pill-badge">${t.mode}</span>
                     </div>
-                    <div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:#FEF3C7; color:#92400E; font-weight:800;">
-                        🔑 Code de retrait : ${t.codePin} (à présenter à la pharmacie)
-                    </div>
+                    ${t.isLivraison ? '' : `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:#FEF3C7; color:#92400E; font-weight:800;">
+                        🔑 Code de retrait : ${t.codePin} (à donner à la pharmacie seulement au moment de récupérer vos médicaments)
+                    </div>`}
                     ${rejectedHtml}
                     ${livStatus}
                     <div style="margin-top:8px;">${rows}</div>
@@ -1710,6 +1713,27 @@
         reportPresence();
     }
 
+    window.livPhotoData = null;
+    function previewLivPhoto(e) {
+        const f = e.target.files[0];
+        if (!f) { window.livPhotoData = null; return; }
+        const r = new FileReader();
+        r.onload = function (ev) {
+            const im = new Image();
+            im.onload = function () {
+                const s = Math.min(1, 320 / Math.max(im.width, im.height));
+                const cv = document.createElement('canvas');
+                cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s);
+                cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+                window.livPhotoData = cv.toDataURL('image/jpeg', 0.7);
+                const p = document.getElementById('liv-req-photo-prev');
+                p.src = window.livPhotoData; p.style.display = 'block';
+            };
+            im.src = ev.target.result;
+        };
+        r.readAsDataURL(f);
+    }
+
     function submitCourierRequest() {
         syncAllData();
         const nom = document.getElementById('liv-req-nom').value.trim();
@@ -1721,9 +1745,10 @@
         const id = document.getElementById('liv-req-id').value.trim();
         const pass = document.getElementById('liv-req-pass').value.trim();
         if (!nom || !tel || !id || !pass) { alert("Remplissez les champs obligatoires."); return; }
+        if (!window.livPhotoData) { alert("Une photo de vous est obligatoire pour envoyer la demande."); return; }
 
         demandesLivreurs.unshift({
-            idReq: Date.now(), nom, tel, vehicule, plaque, zones, modePaiement,
+            idReq: Date.now(), nom, tel, vehicule, plaque, zones, modePaiement, photo: window.livPhotoData,
             statutPaiement: "En attente", id, pass, dateDemande: new Date().toLocaleString("fr-FR")
         });
         writeLS('pf12_demandes_liv', demandesLivreurs);
@@ -1766,7 +1791,9 @@
                         <b>Client :</b> ${activeCourse.clientNom} (${activeCourse.clientTel})<br>
                         <b>Adresse :</b> ${activeCourse.adresse || clientAddress}
                     </p>
-                    <button type="button" class="btn-green-pill" onclick="completeCourierMission(${activeCourse.id})">Valider la livraison</button>
+                    ${activeCourse.colisRemis
+                        ? `<button type="button" class="btn-green-pill" onclick="completeCourierMission(${activeCourse.id})">Valider la livraison (terminer la course)</button>`
+                        : `<div style="background:#FEF3C7;color:#92400E;padding:12px;border-radius:12px;font-weight:800;text-align:center;font-size:1.4rem;letter-spacing:4px;">🔑 ${activeCourse.codeLivreur}</div><p style="font-size:0.8rem;margin-top:8px;">Allez à la pharmacie et donnez ce code au pharmacien : il le saisira pour confirmer que vous avez pris le colis. Ne le montrez à personne d'autre. Vous pourrez valider la livraison après la remise.</p>`}
                 </div>`;
         } else {
             activeBox.innerHTML = '';
@@ -1795,6 +1822,10 @@
         if (!t) return;
         t.courseAcceptee = true;
         t.statut = 'verte_livraison';
+        t.codeLivreur = String(Math.floor(100000 + Math.random() * 900000));
+        t.colisRemis = false;
+        t.messages = t.messages || [];
+        t.messages.push({ auteur: 'livreur', texte: 'Un livreur a accepté la course et se rend à la pharmacie.', heure: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
         writeLS('pf12_tables', tables);
         renderAccountView();
         reportPresence();
@@ -1814,6 +1845,7 @@
     function completeCourierMission(tableId) {
         syncAllData();
         const t = tables.find(x => x.id === tableId);
+        if (t && !t.colisRemis) { alert("La pharmacie doit d'abord confirmer la remise du colis avec votre code."); return; }
         const liv = livreurs.find(l => l.id === activeCourierSession?.id);
         if (t && liv) {
             const montantCourse = t.fraisLivraison || FRAIS_COURSE_BASE;
@@ -1837,6 +1869,11 @@
                 date: new Date().toLocaleDateString("fr-FR")
             });
             writeLS('pf12_commandes_passees', pastOrders);
+        }
+        if (t) {
+            const arch = readLS('pf12_archives', []);
+            arch.unshift(Object.assign({}, t, { fermeLe: new Date().toISOString(), fermePar: 'livreur', livreurNom: liv ? liv.nom : '', livreurTel: liv ? liv.tel : '', livreurPlaque: liv ? liv.plaque : '', codePin: undefined, codeLivreur: undefined, photoOrdonnance: null }));
+            writeLS('pf12_archives', arch);
         }
         tables = tables.filter(x => x.id !== tableId);
         writeLS('pf12_tables', tables);
