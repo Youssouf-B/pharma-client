@@ -1611,7 +1611,7 @@
             let livStatus = '';
             if (t.isLivraison && t.colisPretPourLivreur) {
                 const liv = livreurs.find(l => l.id === t.livreurEnChargeId);
-                livStatus = `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--green-soft); color:var(--green-dark); font-size:0.82rem; font-weight:700;">🛵 ${t.colisRemis ? 'Colis remis au livreur, livraison en cours' : 'Colis confié au livreur'} ${liv ? liv.nom : ''}</div>`;
+                livStatus = `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--green-soft); color:var(--green-dark); font-size:0.82rem; font-weight:700;">🛵 ${t.colisRemis ? 'Colis remis au livreur, livraison en cours' : (liv ? 'Colis confié au livreur ' + liv.nom : "Colis prêt, en attente d'un livreur")}</div>`;
             }
 
             return `
@@ -1799,7 +1799,7 @@
             activeBox.innerHTML = '';
         }
 
-        const pendingCourses = tables.filter(t => t.isLivraison && t.colisPretPourLivreur && !t.courseAcceptee && t.livreurEnChargeId === liv.id);
+        const pendingCourses = tables.filter(t => t.isLivraison && t.colisPretPourLivreur && !t.courseAcceptee && !(t.refuseParLivreurs || []).includes(liv.id));
         const listBox = document.getElementById('liv-incoming-list');
         if (!pendingCourses.length) {
             listBox.innerHTML = `<p class="greeting-sub" style="margin:0;">Aucun colis envoyé par une pharmacie pour le moment.</p>`;
@@ -1818,8 +1818,11 @@
     }
 
     function acceptCourierMission(tableId) {
+        syncAllData();
         const t = tables.find(x => x.id === tableId);
-        if (!t) return;
+        if (!t) { alert("Cette course n'existe plus."); renderAccountView(); return; }
+        if (t.courseAcceptee) { alert("Trop tard : un autre livreur a déjà pris cette course."); renderAccountView(); return; }
+        t.livreurEnChargeId = activeCourierSession.id;
         t.courseAcceptee = true;
         t.statut = 'verte_livraison';
         t.codeLivreur = String(Math.floor(100000 + Math.random() * 900000));
@@ -1835,9 +1838,7 @@
         const t = tables.find(x => x.id === tableId);
         if (!t || !activeCourierSession) return;
         t.refuseParLivreurs = t.refuseParLivreurs || [];
-        t.refuseParLivreurs.push(activeCourierSession.id);
-        const nextLiv = livreurs.find(l => !l.bloque && !t.refuseParLivreurs.includes(l.id));
-        t.livreurEnChargeId = nextLiv ? nextLiv.id : null;
+        if (!t.refuseParLivreurs.includes(activeCourierSession.id)) t.refuseParLivreurs.push(activeCourierSession.id);
         writeLS('pf12_tables', tables);
         renderAccountView();
     }
