@@ -1,6 +1,42 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>
+(function () {
+  var U = 'https://jvckjpxbjtosejidubfl.supabase.co/rest/v1/kv';
+  var K = 'sb_publishable_wAMLvRHDjpCxNsybUEg3LQ_PewvfBpx';
+  var S = ['pf12_pharmacies','pf12_demandes_pha','pf12_stocks','pf12_tables','pf12_livreurs','pf12_demandes_liv','pf12_presence','pf12_clients_inscrits'];
+  var rawSet = Storage.prototype.setItem, dirty = {};
+  function canon(v) { return JSON.stringify(v, function (k, x) { if (x && typeof x === 'object' && !Array.isArray(x)) { var o = {}; Object.keys(x).sort().forEach(function (n) { o[n] = x[n]; }); return o; } return x; }); }
+  try {
+    var x = new XMLHttpRequest();
+    x.open('GET', U + '?select=key,value', false);
+    x.setRequestHeader('apikey', K);
+    x.send();
+    if (x.status === 200) JSON.parse(x.responseText).forEach(function (r) { if (S.indexOf(r.key) > -1) rawSet.call(localStorage, r.key, JSON.stringify(r.value)); });
+  } catch (e) {}
+  Storage.prototype.setItem = function (k, v) {
+    rawSet.call(this, k, v);
+    if (this === localStorage && S.indexOf(k) > -1) {
+      dirty[k] = Date.now();
+      try {
+        fetch(U, { method: 'POST', headers: { apikey: K, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key: k, value: JSON.parse(v), updated_at: new Date().toISOString() }) }).catch(function () {});
+      } catch (e) {}
+    }
+  };
+  setInterval(function () {
+    fetch(U + '?select=key,value', { headers: { apikey: K } }).then(function (r) { return r.json(); }).then(function (rows) {
+      var changed = false;
+      rows.forEach(function (r) {
+        if (S.indexOf(r.key) < 0 || Date.now() - (dirty[r.key] || 0) < 5000) return;
+        var cur = null; try { cur = JSON.parse(localStorage.getItem(r.key)); } catch (e) {}
+        if (canon(cur) !== canon(r.value)) { rawSet.call(localStorage, r.key, JSON.stringify(r.value)); if (r.key !== 'pf12_presence') changed = true; }
+      });
+      if (changed) window.dispatchEvent(new Event('storage'));
+    }).catch(function () {});
+  }, 3000);
+})();
+</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#228B3A">
