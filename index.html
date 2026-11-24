@@ -5,7 +5,8 @@
 (function () {
   var U = 'https://jvckjpxbjtosejidubfl.supabase.co/rest/v1/kv';
   var K = 'sb_publishable_wAMLvRHDjpCxNsybUEg3LQ_PewvfBpx';
-  var S = ['pf12_pharmacies','pf12_demandes_pha','pf12_stocks','pf12_tables','pf12_livreurs','pf12_demandes_liv','pf12_presence','pf12_clients_inscrits','pf12_archives'];
+  var S = ['pf12_pharmacies','pf12_demandes_pha','pf12_stocks','pf12_tables','pf12_livreurs','pf12_demandes_liv','pf12_presence','pf12_clients_inscrits','pf12_archives','pf12_positions'];
+  function shared(k) { return S.indexOf(k) > -1 || k.indexOf('pf12_stocks_') === 0 || k.indexOf('pf12_journal_') === 0; }
   var rawSet = Storage.prototype.setItem, dirty = {};
   function canon(v) { return JSON.stringify(v, function (k, x) { if (x && typeof x === 'object' && !Array.isArray(x)) { var o = {}; Object.keys(x).sort().forEach(function (n) { o[n] = x[n]; }); return o; } return x; }); }
   try {
@@ -13,11 +14,11 @@
     x.open('GET', U + '?select=key,value', false);
     x.setRequestHeader('apikey', K);
     x.send();
-    if (x.status === 200) JSON.parse(x.responseText).forEach(function (r) { if (S.indexOf(r.key) > -1) rawSet.call(localStorage, r.key, JSON.stringify(r.value)); });
+    if (x.status === 200) JSON.parse(x.responseText).forEach(function (r) { if (shared(r.key)) rawSet.call(localStorage, r.key, JSON.stringify(r.value)); });
   } catch (e) {}
   Storage.prototype.setItem = function (k, v) {
     rawSet.call(this, k, v);
-    if (this === localStorage && S.indexOf(k) > -1) {
+    if (this === localStorage && shared(k)) {
       dirty[k] = Date.now();
       try {
         fetch(U, { method: 'POST', headers: { apikey: K, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key: k, value: JSON.parse(v), updated_at: new Date().toISOString() }) }).catch(function () {});
@@ -28,7 +29,7 @@
     fetch(U + '?select=key,value', { headers: { apikey: K } }).then(function (r) { return r.json(); }).then(function (rows) {
       var changed = false;
       rows.forEach(function (r) {
-        if (S.indexOf(r.key) < 0 || Date.now() - (dirty[r.key] || 0) < 5000) return;
+        if (!shared(r.key) || Date.now() - (dirty[r.key] || 0) < 5000) return;
         var cur = null; try { cur = JSON.parse(localStorage.getItem(r.key)); } catch (e) {}
         if (canon(cur) !== canon(r.value)) { rawSet.call(localStorage, r.key, JSON.stringify(r.value)); if (r.key !== 'pf12_presence') changed = true; }
       });
@@ -770,14 +771,8 @@
     const COMMISSION_APP = 0.10;
     const MAX_COMMANDES_PAR_CLIENT = 3;
 
-    const PHARMACIES_HORS_COMPTE_BENIN = [
-        { nom: "Pharmacie des Lagunes", quartier: "Cotonou • Akpakpa", ville: "Cotonou", lat: 6.358, lng: 2.442, tel: "21 33 00 00", hasAccount: false },
-        { nom: "Pharmacie Saint-Michel", quartier: "Cotonou • St-Michel", ville: "Cotonou", lat: 6.372, lng: 2.412, tel: "21 32 00 00", hasAccount: false },
-        { nom: "Pharmacie de l'Ouémé", quartier: "Porto-Novo • Centre", ville: "Porto-Novo", lat: 6.496, lng: 2.603, tel: "20 21 00 00", hasAccount: false },
-        { nom: "Pharmacie du Plateau", quartier: "Abomey-Calavi • Tankpè", ville: "Abomey-Calavi", lat: 6.448, lng: 2.355, tel: "21 36 00 00", hasAccount: false },
-        { nom: "Pharmacie Borgou Santé", quartier: "Parakou • Banikanni", ville: "Parakou", lat: 9.337, lng: 2.630, tel: "23 61 00 00", hasAccount: false },
-        { nom: "Pharmacie Zou Espoir", quartier: "Bohicon • Centre", ville: "Bohicon", lat: 7.178, lng: 2.066, tel: "22 51 00 00", hasAccount: false }
-    ];
+    const PHARMACIES_HORS_COMPTE_BENIN = [];
+    const DEMO_STOCKS_GUEZO = [{ nom: "Artéméther 80mg", type: "Médicaments", prix: 3500, qte: 42, emplacement: "Rayon A1", sousOrdonnance: true },{ nom: "Paracétamol 1000mg", type: "Médicaments", prix: 1200, qte: 10, emplacement: "Rayon A2", sousOrdonnance: false },{ nom: "Amoxicilline 500mg", type: "Médicaments", prix: 1800, qte: 0, emplacement: "Rayon A3", sousOrdonnance: true },{ nom: "Huile de Karité Pure", type: "Huiles", prix: 2500, qte: 18, emplacement: "Rayon B1", sousOrdonnance: false }];
 
     let currentOrderMode = "deplacement";
     let ordersTabFilter = "encours";
@@ -794,7 +789,60 @@
     }
 
     let clientProfile = readLS('pf12_profil_client', null);
-    let clientAddress = readLS('pf12_client_address', 'Cotonou, Bénin');
+    let clientAddress = readLS('pf12_client_address', 'Localisation en cours…');
+    let clientCoords = null;
+    let _lastLivPos = 0;
+    function haversineKm(a, b, c2, d) {
+        const R = 6371, r = x => x * Math.PI / 180;
+        const dLat = r(c2 - a), dLon = r(d - b);
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c2)) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.asin(Math.sqrt(h));
+    }
+    function updateGeoLabel(lat, lng) {
+        fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=15&accept-language=fr&lat=' + lat + '&lon=' + lng)
+            .then(r => r.json()).then(j => {
+                const a = j.address || {};
+                const ville = a.city || a.town || a.municipality || a.village || a.county || '';
+                const quart = a.suburb || a.neighbourhood || a.quarter || '';
+                clientAddress = (quart ? quart + ' • ' : '') + (ville || 'Position GPS') + ', Bénin';
+                writeLS('pf12_client_address', clientAddress);
+                initAppUI();
+            }).catch(() => {
+                clientAddress = 'GPS (' + lat.toFixed(3) + ', ' + lng.toFixed(3) + ')';
+                writeLS('pf12_client_address', clientAddress);
+                initAppUI();
+            });
+    }
+    function onGeoPos(pos) {
+        const c2 = [pos.coords.latitude, pos.coords.longitude];
+        const moved = !clientCoords || haversineKm(clientCoords[0], clientCoords[1], c2[0], c2[1]) > 0.3;
+        clientCoords = c2;
+        if (moved) updateGeoLabel(c2[0], c2[1]);
+        if (activeCourierSession && Date.now() - _lastLivPos > 15000) {
+            _lastLivPos = Date.now();
+            const pos2 = readLS('pf12_positions', {});
+            pos2[activeCourierSession.id] = { lat: c2[0], lng: c2[1], at: new Date().toISOString(), nom: activeCourierSession.nom };
+            writeLS('pf12_positions', pos2);
+        }
+    }
+    function startGeo() {
+        if (!navigator.geolocation) { alert("Votre appareil ne permet pas la localisation."); return; }
+        const err = () => { if (!clientCoords) { clientAddress = 'Position non autorisée : activez la localisation'; initAppUI(); } };
+        navigator.geolocation.getCurrentPosition(onGeoPos, err, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+        navigator.geolocation.watchPosition(onGeoPos, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
+    }
+    const DEMO_KEY = 'pf12_stocks_pharma_guezo';
+    function stockKeyOf(pharmaNom) { const p = pharmacies.find(x => x.nom === pharmaNom); return p ? 'pf12_stocks_' + p.id : null; }
+    function stocksDe(pharmaNom) { const k = stockKeyOf(pharmaNom); return k ? readLS(k, k === DEMO_KEY ? DEMO_STOCKS_GUEZO : []) : []; }
+    function decrementerStock(t) {
+        const k = stockKeyOf(t.pharmaNom); if (!k) return;
+        const arr = readLS(k, k === DEMO_KEY ? DEMO_STOCKS_GUEZO : []);
+        (t.articlesProposes || []).filter(a => a.choisi).forEach(a => {
+            const st = arr.find(s => s.nom.toLowerCase() === a.nom.toLowerCase());
+            if (st) st.qte = Math.max(0, (st.qte || 0) - 1);
+        });
+        writeLS(k, arr);
+    }
     let pharmacies = readLS('pf12_pharmacies', [
         { nom: "Pharmacie Camp Guézo", quartier: "Cotonou Centre", ville: "Cotonou", lat: 6.3620, lng: 2.4210, tel: "01 66 53 93 35", id: "pharma_guezo", pass: "1234", enRegle: true, deGarde: true, bloque: false, modePaiement: "Mobile Money", statutPaiement: "À jour", revenuBoite: 0 }
     ]);
@@ -802,12 +850,7 @@
         { id: "kossi", pass: "1234", nom: "MENSAH Kossi", tel: "0196000000", vehicule: "Yamaha Crypton", plaque: "BJ4582", zones: "Cotonou", acompte: 10000, historique: [], bloque: false, modePaiement: "Mobile Money", statutPaiement: "À jour" }
     ]);
     let demandesLivreurs = readLS('pf12_demandes_liv', []);
-    let stocks = readLS('pf12_stocks', [
-        { nom: "Artéméther 80mg", type: "Médicaments", prix: 3500, qte: 42, emplacement: "Rayon A1", sousOrdonnance: true },
-        { nom: "Paracétamol 1000mg", type: "Médicaments", prix: 1200, qte: 10, emplacement: "Rayon A2", sousOrdonnance: false },
-        { nom: "Amoxicilline 500mg", type: "Médicaments", prix: 1800, qte: 0, emplacement: "Rayon A3", sousOrdonnance: true },
-        { nom: "Huile de Karité Pure", type: "Huiles", prix: 2500, qte: 18, emplacement: "Rayon B1", sousOrdonnance: false }
-    ]);
+    let stocks = [];
     let tables = readLS('pf12_tables', []);
     let pastOrders = readLS('pf12_commandes_passees', []);
     let activeCourierSession = readLS('pf12_session_livreur', null);
@@ -819,7 +862,6 @@
         pharmacies = readLS('pf12_pharmacies', pharmacies);
         livreurs = readLS('pf12_livreurs', livreurs);
         demandesLivreurs = readLS('pf12_demandes_liv', demandesLivreurs);
-        stocks = readLS('pf12_stocks', stocks);
         tables = readLS('pf12_tables', tables);
         pastOrders = readLS('pf12_commandes_passees', pastOrders);
     }
@@ -984,13 +1026,18 @@
     }
 
     function getSortedAllPharmacies() {
-        const accountPharmacies = pharmacies.filter(p => p.enRegle && !p.bloque).map(p => ({ ...p, hasAccount: true }));
-        return [...accountPharmacies, ...PHARMACIES_HORS_COMPTE_BENIN].sort(
-            (a, b) => computeProximityScore(a.ville || a.quartier) - computeProximityScore(b.ville || b.quartier)
-        );
+        const list = pharmacies.filter(p => p.enRegle && !p.bloque && p.statutPaiement === 'À jour').map(p => ({ ...p, hasAccount: true }));
+        if (clientCoords) {
+            list.forEach(p => { p.distKm = (p.lat != null && p.lng != null) ? haversineKm(clientCoords[0], clientCoords[1], p.lat, p.lng) : 9999; });
+            list.sort((a, b) => a.distKm - b.distKm);
+        } else {
+            list.sort((a, b) => computeProximityScore(a.ville || a.quartier) - computeProximityScore(b.ville || b.quartier));
+        }
+        return list;
     }
 
     function resolveClientBeninCoords(callback) {
+        if (clientCoords) { callback(clientCoords); return; }
         const fallbackByAddress = () => {
             const addr = (clientAddress || '').toLowerCase();
             if (addr.includes('calavi')) return [6.4485, 2.3557];
@@ -1226,12 +1273,12 @@
                     <span>${p.deGarde ? '🌙' : '🗺️'}</span>
                 </div>
                 <div class="sq-name">${p.nom}</div>
-                <div class="sq-sub">${p.quartier || p.ville || 'Bénin'}</div>
+                <div class="sq-sub">${p.quartier || p.ville || 'Bénin'}${p.distKm != null && p.distKm < 9000 ? ' • ' + p.distKm.toFixed(1) + ' km' : ''}</div>
             `;
             squaresContainer.appendChild(btn);
         });
 
-        const matchedStocks = q ? stocks.filter(s => s.nom.toLowerCase().includes(q) || (s.type || '').toLowerCase().includes(q)) : [];
+        const matchedStocks = [];
         const listBox = document.getElementById('pharmacies-list-container');
 
         document.getElementById('home-substatus').innerText =
@@ -1317,9 +1364,10 @@
         draftCartItems = [];
         const tokens = details.split(/[,;\n]+/).map(t => t.trim()).filter(Boolean);
 
+        const curStocks = stocksDe(selectedAccountPharmacyName);
         tokens.forEach(tok => {
             const lowerTok = tok.toLowerCase();
-            const found = stocks.find(s =>
+            const found = curStocks.find(s =>
                 s.nom.toLowerCase().includes(lowerTok) ||
                 lowerTok.includes(s.nom.toLowerCase().split(' ')[0])
             );
@@ -1338,10 +1386,10 @@
                     id: Date.now() + Math.random(),
                     nom: tok,
                     prix: 0,
-                    enRupture: false,
+                    enRupture: true,
                     sousOrdonnance: false,
-                    devisPharmacie: true,
-                    choisi: true
+                    devisPharmacie: false,
+                    choisi: false
                 });
             }
         });
@@ -1518,13 +1566,6 @@
         const selected = t.articlesProposes.filter(a => a.choisi);
         if (!selected.length) { alert("Cochez au moins un produit à valider."); return; }
 
-        selected.forEach(item => {
-            const st = stocks.find(s => s.nom.toLowerCase() === item.nom.toLowerCase());
-            if (st && (st.qte || 0) > 0) {
-                st.qte = Math.max(0, st.qte - 1);
-            }
-        });
-        writeLS('pf12_stocks', stocks);
 
         t.statut = 'jaune';
         t.messages.push({
@@ -1587,7 +1628,7 @@
             const msgs = (t.messages || []).map(m => `<div class="msg-bubble ${m.auteur === 'client' ? 'msg-client' : 'msg-pharma'}"><b>${m.auteur === 'client' ? 'Moi' : 'Pharmacie'}:</b> ${m.texte}</div>`).join('');
 
             const rows = t.articlesProposes.map((a, i) => {
-                const st = stocks.find(s => s.nom.toLowerCase() === a.nom.toLowerCase());
+                const st = stocksDe(t.pharmaNom).find(s => s.nom.toLowerCase() === a.nom.toLowerCase());
                 const ruptureNow = st ? (st.qte || 0) <= 0 : false;
                 return `
                     <div class="quote-row ${ruptureNow ? 'disabled-row' : ''}">
@@ -1778,7 +1819,7 @@
         }
 
         document.getElementById('liv-acompte-val').innerText = (liv.acompte || 0).toLocaleString();
-        document.getElementById('liv-nom-label').innerText = `${liv.nom} • ${liv.vehicule || ''}`;
+        document.getElementById('liv-nom-label').innerText = `${liv.nom} • ${liv.vehicule || ''}` + (liv.statutPaiement === 'À jour' ? '' : ' • ⚠️ Acompte non confirmé : vous ne recevez pas de courses') + (clientCoords ? ' • 📍 ' + clientCoords[0].toFixed(4) + ', ' + clientCoords[1].toFixed(4) : '');
 
         const activeCourse = tables.find(t => t.livreurEnChargeId === liv.id && t.colisPretPourLivreur && t.courseAcceptee);
         const activeBox = document.getElementById('liv-mission-active-box');
@@ -1799,7 +1840,8 @@
             activeBox.innerHTML = '';
         }
 
-        const pendingCourses = tables.filter(t => t.isLivraison && t.colisPretPourLivreur && !t.courseAcceptee && !(t.refuseParLivreurs || []).includes(liv.id));
+        const livAJour = liv.statutPaiement === 'À jour';
+        const pendingCourses = !livAJour ? [] : tables.filter(t => t.isLivraison && t.colisPretPourLivreur && !t.courseAcceptee && !(t.refuseParLivreurs || []).includes(liv.id));
         const listBox = document.getElementById('liv-incoming-list');
         if (!pendingCourses.length) {
             listBox.innerHTML = `<p class="greeting-sub" style="margin:0;">Aucun colis envoyé par une pharmacie pour le moment.</p>`;
@@ -1875,6 +1917,7 @@
             const arch = readLS('pf12_archives', []);
             arch.unshift(Object.assign({}, t, { fermeLe: new Date().toISOString(), fermePar: 'livreur', livreurNom: liv ? liv.nom : '', livreurTel: liv ? liv.tel : '', livreurPlaque: liv ? liv.plaque : '', codePin: undefined, codeLivreur: undefined, photoOrdonnance: null }));
             writeLS('pf12_archives', arch);
+            decrementerStock(t);
         }
         tables = tables.filter(x => x.id !== tableId);
         writeLS('pf12_tables', tables);
@@ -1886,7 +1929,20 @@
         initAppUI();
     });
 
+    function applyRoleLock() {
+        const liv = !!activeCourierSession;
+        document.querySelectorAll('.tab-btn').forEach((b, i) => { if (i < 2) b.style.display = liv ? 'none' : ''; });
+        if (liv) {
+            document.querySelectorAll('.page-container').forEach(p => p.classList.remove('active'));
+            document.getElementById('page-compte').classList.add('active');
+            document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === 2));
+            renderAccountView();
+        }
+    }
+    const _initAppUIorig = initAppUI;
+    initAppUI = function () { _initAppUIorig(); applyRoleLock(); };
     initAppUI();
+    startGeo();
 </script>
 </body>
 </html>
