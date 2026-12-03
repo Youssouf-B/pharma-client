@@ -3,7 +3,7 @@
 <head>
 <script>
 (function () {
-  var U = 'https://pharma-api.daguiaryoussouf2.workers.dev';
+  var U = 'https://jvckjpxbjtosejidubfl.supabase.co/rest/v1/kv';
   var K = 'sb_publishable_wAMLvRHDjpCxNsybUEg3LQ_PewvfBpx';
   var S = ['pf12_pharmacies','pf12_demandes_pha','pf12_stocks','pf12_tables','pf12_livreurs','pf12_demandes_liv','pf12_presence','pf12_clients_inscrits','pf12_archives','pf12_positions'];
   function shared(k) { return S.indexOf(k) > -1 || k.indexOf('pf12_stocks_') === 0 || k.indexOf('pf12_journal_') === 0; }
@@ -40,22 +40,22 @@
 </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#228B3A">
-    <title>Le Projet Final - Santé & Livraison (Bénin)</title>
+    <meta name="theme-color" content="#1D4ED8">
+    <title>Pharma Express - Santé & Livraison (Bénin)</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         :root {
-            --green: #228B3A;
-            --green-dark: #1B722E;
-            --green-soft: #E9F5EC;
-            --green-tint: #F3FAF5;
+            --green: #1D4ED8;
+            --green-dark: #1E3A8A;
+            --green-soft: #DBEAFE;
+            --green-tint: #EFF6FF;
             --bg: #FAFAFA;
             --surface: #FFFFFF;
             --text: #111827;
             --muted: #6B7280;
             --border: #E5E7EB;
-            --courier: #D97706;
+            --courier: #F97316;
             --danger: #DC2626;
             --danger-soft: #FEF2F2;
             --success: #16A34A;
@@ -347,7 +347,7 @@
         .tab-btn .tab-ico { font-size: 1.35rem; }
 
         .courier-banner {
-            background: linear-gradient(135deg, #B45309, var(--courier)); color: white;
+            background: linear-gradient(135deg, #EA580C, var(--courier)); color: white;
             border-radius: 20px; padding: 18px; margin-bottom: 14px;
         }
         .btn-courier { background: var(--courier); color: white; border: none; border-radius: 14px; padding: 12px 16px; font-weight: 700; width: 100%; cursor: pointer; }
@@ -360,7 +360,7 @@
     <div class="location-hero">
         <div class="pin-halo"><div class="pin-circle">✚</div></div>
         <div id="step-choose-role" style="width:100%;">
-            <h1 class="hero-title">Bienvenue sur Le Projet Final</h1>
+            <h1 class="hero-title">Bienvenue sur Pharma Express</h1>
             <p class="hero-sub">Choisissez votre profil pour démarrer sur la plateforme santé au Bénin.</p>
             <button type="button" class="btn-green-pill" style="margin-bottom:12px;" onclick="selectFirstTimeRole('client')">
                 🧑 Utiliser comme Client
@@ -591,7 +591,7 @@
             <div class="bento-nearest-box">
                 <div class="bento-nearest-header">
                     <strong>📍 Pharmacies les plus proches</strong>
-                    <span style="font-size:0.7rem; background:rgba(255,255,255,0.2); padding:2px 7px; border-radius:999px;">Bénin</span>
+                    <button type="button" onclick="refreshGeo()" style="font-size:0.7rem; background:rgba(255,255,255,0.2); color:inherit; border:none; padding:2px 7px; border-radius:999px; cursor:pointer;">🔄 Ma position</button>
                 </div>
                 <div class="nearest-squares-grid" id="nearest-pharmacies-squares"></div>
             </div>
@@ -729,7 +729,7 @@
                 </button>
             </div>
 
-            <div class="brand-footer">✚ Le Projet Final</div>
+            <div class="brand-footer">✚ Pharma Express</div>
         </div>
 
         <div id="courier-account-view" style="display:none;">
@@ -791,6 +791,11 @@
     let clientProfile = readLS('pf12_profil_client', null);
     let clientAddress = readLS('pf12_client_address', 'Localisation en cours…');
     let clientCoords = null;
+    let clientAccuracy = null;
+    let extPharmacies = [];
+    let _extKey = '';
+    let _geoWatch = null;
+    let onlyGarde = false;
     let _lastLivPos = 0;
     function haversineKm(a, b, c2, d) {
         const R = 6371, r = x => x * Math.PI / 180;
@@ -815,9 +820,12 @@
     }
     function onGeoPos(pos) {
         const c2 = [pos.coords.latitude, pos.coords.longitude];
-        const moved = !clientCoords || haversineKm(clientCoords[0], clientCoords[1], c2[0], c2[1]) > 0.3;
+        clientAccuracy = pos.coords.accuracy != null ? Math.round(pos.coords.accuracy) : null;
+        const geoMsg = /^(Localisation|Position (refusée|indisponible|introuvable|non autorisée))/.test(clientAddress || '');
+        const moved = !clientCoords || geoMsg || haversineKm(clientCoords[0], clientCoords[1], c2[0], c2[1]) > 0.3;
         clientCoords = c2;
-        if (moved) updateGeoLabel(c2[0], c2[1]);
+        writeLS('pf12_client_coords', { lat: c2[0], lng: c2[1], at: Date.now() });
+        if (moved) { updateGeoLabel(c2[0], c2[1]); loadNearbyPharmacies(c2[0], c2[1]); }
         if (activeCourierSession && Date.now() - _lastLivPos > 15000) {
             _lastLivPos = Date.now();
             const pos2 = readLS('pf12_positions', {});
@@ -825,12 +833,71 @@
             writeLS('pf12_positions', pos2);
         }
     }
-    function startGeo() {
-        if (!navigator.geolocation) { alert("Votre appareil ne permet pas la localisation."); return; }
-        const err = () => { if (!clientCoords) { clientAddress = 'Position non autorisée : activez la localisation'; initAppUI(); } };
-        navigator.geolocation.getCurrentPosition(onGeoPos, err, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-        navigator.geolocation.watchPosition(onGeoPos, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
+    function geoErrorMessage(e) {
+        if (e && e.code === 1) return 'Position refusée : autorisez la localisation pour ce site dans les réglages du navigateur';
+        if (e && e.code === 2) return 'Position indisponible : activez le GPS de votre appareil';
+        return 'Position introuvable pour le moment : appuyez sur « Ma position »';
     }
+    function startGeo() {
+        if (!navigator.geolocation) { clientAddress = 'Localisation non prise en charge sur cet appareil'; initAppUI(); return; }
+        const last = readLS('pf12_client_coords', null);
+        if (last && !clientCoords && Date.now() - last.at < 6 * 3600 * 1000) { clientCoords = [last.lat, last.lng]; loadNearbyPharmacies(last.lat, last.lng); }
+        const fail = e => { if (!clientCoords) { clientAddress = geoErrorMessage(e); initAppUI(); } };
+        navigator.geolocation.getCurrentPosition(onGeoPos, e => {
+            if (e && e.code === 1) { fail(e); return; }
+            navigator.geolocation.getCurrentPosition(onGeoPos, fail, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+        if (_geoWatch != null) { try { navigator.geolocation.clearWatch(_geoWatch); } catch (e) {} }
+        _geoWatch = navigator.geolocation.watchPosition(onGeoPos, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
+    }
+    function refreshGeo() { clientAddress = 'Localisation en cours…'; initAppUI(); startGeo(); }
+
+    // Pharmacies proches (toutes, même sans compte) : données OpenStreetMap via Overpass
+    function parseOsm(j) {
+        return ((j && j.elements) || []).map(e => {
+            const lat = e.lat != null ? e.lat : (e.center && e.center.lat);
+            const lng = e.lon != null ? e.lon : (e.center && e.center.lon);
+            const t = e.tags || {};
+            if (lat == null || lng == null) return null;
+            return {
+                id: 'osm_' + e.type + '_' + e.id, nom: t.name || t['name:fr'] || 'Pharmacie (nom non renseigné)', lat: lat, lng: lng,
+                tel: t.phone || t['contact:phone'] || '', quartier: t['addr:suburb'] || t['addr:neighbourhood'] || t['addr:city'] || '',
+                ville: t['addr:city'] || '', h24: t.opening_hours === '24/7', hasAccount: false, deGarde: false, source: 'osm'
+            };
+        }).filter(Boolean);
+    }
+    function loadNearbyPharmacies(lat, lng) {
+        const key = lat.toFixed(2) + ',' + lng.toFixed(2);
+        const cache = readLS('pf12_osm_pharma', null);
+        if (cache && cache.key === key && cache.items && Date.now() - cache.at < 6 * 3600 * 1000) {
+            extPharmacies = cache.items; _extKey = key; initAppUI(); return;
+        }
+        if (_extKey === key) return;
+        _extKey = key;
+        const radii = [6000, 20000];
+        const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+        const run = ri => {
+            const around = '(around:' + radii[ri] + ',' + lat.toFixed(4) + ',' + lng.toFixed(4) + ')';
+            const q = '[out:json][timeout:25];(node["amenity"="pharmacy"]' + around + ';way["amenity"="pharmacy"]' + around + ';);out tags center 80;';
+            const tryServer = si => {
+                if (si >= servers.length) return Promise.reject(new Error('indisponible'));
+                return fetch(servers[si], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+                    .then(r => { if (!r.ok) throw new Error('http'); return r.json(); })
+                    .catch(() => tryServer(si + 1));
+            };
+            return tryServer(0);
+        };
+        run(0).then(j => {
+            const items = parseOsm(j);
+            if (items.length >= 5) return items;
+            return run(1).then(parseOsm).catch(() => items);
+        }).then(items => {
+            extPharmacies = items;
+            writeLS('pf12_osm_pharma', { key: key, at: Date.now(), items: items });
+            initAppUI();
+        }).catch(() => { _extKey = ''; });
+    }
+    function toggleGarde() { onlyGarde = !onlyGarde; renderPharmaciesAndCatalog(); }
     const DEMO_KEY = 'pf12_stocks_pharma_guezo';
     function stockKeyOf(pharmaNom) { const p = pharmacies.find(x => x.nom === pharmaNom); return p ? 'pf12_stocks_' + p.id : null; }
     function stocksDe(pharmaNom) { const k = stockKeyOf(pharmaNom); return k ? readLS(k, k === DEMO_KEY ? DEMO_STOCKS_GUEZO : []) : []; }
@@ -1029,6 +1096,11 @@
         const list = pharmacies.filter(p => p.enRegle && !p.bloque && p.statutPaiement === 'À jour').map(p => ({ ...p, hasAccount: true }));
         if (clientCoords) {
             list.forEach(p => { p.distKm = (p.lat != null && p.lng != null) ? haversineKm(clientCoords[0], clientCoords[1], p.lat, p.lng) : 9999; });
+            const ext = (extPharmacies || [])
+                .filter(x => !list.some(p => p.lat != null && p.lng != null && haversineKm(p.lat, p.lng, x.lat, x.lng) < 0.15))
+                .map(x => ({ ...x, distKm: haversineKm(clientCoords[0], clientCoords[1], x.lat, x.lng) }))
+                .sort((a, b) => a.distKm - b.distKm).slice(0, 40);
+            list.push(...ext);
             list.sort((a, b) => a.distKm - b.distKm);
         } else {
             list.sort((a, b) => computeProximityScore(a.ville || a.quartier) - computeProximityScore(b.ville || b.quartier));
@@ -1137,17 +1209,17 @@
         body.innerHTML = `
             <h2 class="hero-title" style="font-size:1.3rem; text-align:left; margin-bottom:4px;">${p.nom}</h2>
             <p style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
-                ${p.quartier || p.ville || 'Bénin'} • ${p.hasAccount ? 'Pharmacie partenaire avec compte' : 'Pharmacie locale'}
+                ${p.quartier || p.ville || 'Bénin'} • ${p.hasAccount ? 'Pharmacie partenaire avec compte' : 'Pharmacie non partenaire (source : OpenStreetMap)'}
             </p>
             <div class="white-card" style="padding:12px; margin-bottom:10px;">
                 <div style="font-size:0.84rem; line-height:1.6;">
                     <strong>Zone :</strong> ${p.quartier || p.ville || 'Bénin'} • <strong>Tél :</strong> ${p.tel || 'Non renseigné'}<br>
-                    <strong>Statut :</strong> ${p.hasAccount ? (p.deGarde ? '🌙 De garde • Compte actif' : '✅ Compte actif en ligne') : '📍 Repère local'}
+                    <strong>Statut :</strong> ${p.hasAccount ? (p.deGarde ? '🌙 De garde • Compte actif' : '✅ Compte actif en ligne') : ('📍 Pas encore sur Pharma Express : commande impossible. Statut de garde inconnu, appelez avant de vous déplacer.' + (p.h24 ? ' 🕒 Ouverte 24h/24 selon OpenStreetMap.' : ''))}
                 </div>
             </div>
             ${p.hasAccount
                 ? `<button type="button" class="btn-green-pill" style="background:#111827; margin-bottom:10px;" id="btn-order-from-loc">🛒 Commander dans cette pharmacie</button>`
-                : ''
+                : (p.tel ? `<a href="tel:${String(p.tel).replace(/[^+0-9]/g, '')}" class="btn-green-pill" style="display:block; text-align:center; text-decoration:none; background:#111827; margin-bottom:10px;">📞 Appeler la pharmacie</a>` : '')
             }
             <div id="pharma-route-summary" style="font-size:0.82rem; font-weight:700; color:var(--green-dark); margin-bottom:6px;">
                 🟢 Calcul du trajet le plus rapide...
@@ -1262,7 +1334,7 @@
         squaresContainer.innerHTML = '';
         const nearest4 = combined.slice(0, 4);
         nearest4.forEach(p => {
-            const realIdx = combined.findIndex(item => item.nom === p.nom);
+            const realIdx = combined.findIndex(item => item.id === p.id);
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'nearest-square-item';
@@ -1282,7 +1354,7 @@
         const listBox = document.getElementById('pharmacies-list-container');
 
         document.getElementById('home-substatus').innerText =
-            `Position : ${clientAddress} • Cliquez sur un carré pour voir sa localisation.`;
+            `Position : ${clientAddress}${clientAccuracy ? ' (précision ±' + clientAccuracy + ' m)' : ''} • Cliquez sur un carré pour voir sa localisation.`;
 
         let html = '';
 
@@ -1304,16 +1376,20 @@
         const filteredPharma = q
             ? combined.filter(p => p.nom.toLowerCase().includes(q) || (p.quartier || '').toLowerCase().includes(q) || (p.ville || '').toLowerCase().includes(q))
             : combined;
+        const shownPharma = onlyGarde ? filteredPharma.filter(p => p.deGarde) : filteredPharma;
 
-        html += `<div class="white-card"><h3>Toutes les pharmacies proches (${clientAddress})</h3>` + filteredPharma.map(p => {
-            const realIdx = combined.findIndex(item => item.nom === p.nom);
+        html += `<div class="white-card"><h3>Toutes les pharmacies proches (${clientAddress})</h3>
+            <button type="button" class="pill-badge ${onlyGarde ? 'garde' : ''}" style="border:none; cursor:pointer; margin-bottom:8px;" onclick="toggleGarde()">🌙 ${onlyGarde ? 'Afficher toutes les pharmacies' : 'Voir seulement les pharmacies de garde'}</button>`
+            + (onlyGarde && !shownPharma.length ? '<p style="font-size:0.84rem; color:var(--muted);">Aucune pharmacie partenaire de garde pour le moment. Les pharmacies non partenaires n\'indiquent pas leur garde : appelez avant de vous déplacer.</p>' : '')
+            + shownPharma.map(p => {
+            const realIdx = combined.findIndex(item => item.id === p.id);
             return `
                 <div class="pharma-item-card ${p.hasAccount ? 'online-eligible' : 'local-only'}" onclick="openPharmacyLocationByIndex(${realIdx})">
                     <div>
                         <strong>${p.hasAccount ? '🏥' : '📍'} ${p.nom}</strong> ${p.deGarde ? '<span class="pill-badge garde">🌙 De garde</span>' : ''}<br>
-                        <small style="color:var(--muted);">${p.quartier || p.ville || 'Bénin'}</small>
+                        <small style="color:var(--muted);">${p.quartier || p.ville || 'Bénin'}${p.distKm != null && p.distKm < 9000 ? ' • ' + p.distKm.toFixed(1) + ' km' : ''}${p.h24 ? ' • 🕒 24h/24' : ''}</small>
                     </div>
-                    <span class="pill-badge ${p.hasAccount ? '' : 'local'}">${p.hasAccount ? 'Localisation / Achat' : 'Localisation'}</span>
+                    <span class="pill-badge ${p.hasAccount ? '' : 'local'}">${p.hasAccount ? 'Localisation / Achat' : 'Non partenaire'}</span>
                 </div>
             `;
         }).join('') + `</div>`;
